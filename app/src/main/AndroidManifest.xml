@@ -174,6 +174,35 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AiSortActivity"
+            android:exported="true"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/ai_sort_label"
+            android:theme="@style/Theme.AppGoodWords.AiSort">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".AiSortReviewActivity"
+            android:exported="false"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.AppGoodWords.AiSort" />
+
         <!-- 걷기를 기록하는 동안 위치를 받는 서비스. 끝내기는 화면이나 알림에서 합니다. -->
         <service
             android:name=".work.WalkRecordingService"

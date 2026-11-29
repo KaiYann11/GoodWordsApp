@@ -276,6 +276,7 @@ fun AppGoodWordsApp(
     viewModel: MainViewModel
 ) {
     val allItems by viewModel.allItems.collectAsStateWithLifecycle()
+    val aiSortStates by viewModel.aiSortStates.collectAsStateWithLifecycle()
     val historyEvents by viewModel.historyEvents.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -1233,6 +1234,8 @@ fun AppGoodWordsApp(
                         modifier = Modifier.padding(innerPadding),
                         item = selectedItem,
                         onClassify = { classifyingItemId = selectedItem.id },
+                        onAiSort = { context.startActivity(com.codex.appgoodwords.AiSortActivity.openIntent(context, selectedItem.syncId, true)) },
+                        aiSortBadge = aiSortStates[selectedItem.syncId]?.badge,
                         askingConcept = askingConceptId == selectedItem.id,
                         onAskConcept = { explainConcept(selectedItem) },
                         serverUrl = serverSyncSettings.serverUrl,
@@ -1485,6 +1488,8 @@ fun AppGoodWordsApp(
                                     collectionType = ContentType.INBOX,
                                     onOpenItem = { item -> openItemDetail(AppTab.LIBRARY, item.id) },
                                     onClassifyItem = { item -> classifyingItemId = item.id },
+                                    onAiSort = { item -> context.startActivity(com.codex.appgoodwords.AiSortActivity.openIntent(context, item.syncId, true)) },
+                                    aiSortBadges = aiSortStates.mapValues { it.value.badge },
                                     askingConceptId = askingConceptId,
                                     onAskConcept = { item -> explainConcept(item) },
                                     onPaste = { text ->

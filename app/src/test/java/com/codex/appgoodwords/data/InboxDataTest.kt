@@ -15,6 +15,14 @@ class InboxDataTest {
         }
     }
 
+    /** 제목은 본문 앞 24자입니다. 그 끝이 빈칸이면 지워야 같은 글 찾기가 다듬어 저장한 제목과 맞습니다(1.29.0 검토). */
+    @Test
+    fun aGeneratedTitleDoesNotEndWithTheSpaceWhereItWasCut() {
+        val text = "Habits are the compound interest of self-improvement."
+        assertEquals(" ", text.take(24).takeLast(1))
+        assertEquals("Habits are the compound", ContentNormalizer.normalize(ContentDraft(type = ContentType.INBOX, body = text)).title)
+    }
+
     @Test
     fun aMemoWithOnlyPhotosIsNamedPhotoMemo() {
         val draft = ContentNormalizer.normalize(

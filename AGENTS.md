@@ -137,6 +137,7 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 | 목표에 들인 시간(분 표시·누적·최근 4주·직접 적은 시간·타이머로 잰 분 — 사용자가 정함, 2026-11-08) | 앱 `GoalTime` · 웹 `formatMinutes`·`recentGoalMinutes` |
 | 날짜별 독서 진행 · 언제 돌아봤는지(날짜 차) | `BookProgressCalculator` · `GrowthCadence` |
 | 담기 전 다듬기 · 읽음으로 세지 않는 종류 · AI 추천 글귀의 갈래 | `ContentNormalizer` · `ContentType.personalTypes` · `AI_CATEGORY` |
+| 공유 글 AI 정리의 물음·답 읽기·책/갈래 맞추기(종류별 갈래 `categoryChoices` — 좋아하는 것은 좋아하는 것의 갈래와만)·담기 계획 | `AiSort` · 승인 저장 `AppRepository.applyAiSort` · 기기 상태 `SettingsStore.updateAiSortStates` · 예약/승인 `AiSortCoordinator` |
 | AI에 일기·목표가 어디까지 나가는지(목표에 들인 시간은 숫자만, 글은 안 감) | `GrowthPrompt.diaryLine` · `GrowthPrompt.directionLines` (돌아보기·한마디 공용) |
 | 오늘 나눈 말·앞서 받은 말을 AI에 다시 싣는 범위 | `DailyCoachPrompt.talkLines`·`givenTipLines`·`givenQuoteLines` (공통 `sharedTalk`·`DailyCoachSharing` — 받을 때 허용했던 범위를 지금 끄면 제외) |
 | 지금의 글귀(홈 맨 위·위젯·알림이 함께 보는 것) | `SettingsStore.widgetContentIdFlow` · 고르기 `QuoteWidget.pickNextItem` · 홈 카드를 밀어 넘기기(안 읽었으면 읽음까지 — 사용자가 정함, 2026-11-18) `MainViewModel.swipeHomeQuote`(되돌리기 `undoHomeQuoteSwipe`) |
@@ -196,6 +197,21 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 - **일기 답(`answers`)은 물음 자리에 맞춘 목록이라 가운데 빈칸을 버리지 않습니다**(`DiaryAnswers.normalize`·`normalizeAnswers`·
   `DiaryAnswerConverters`).
 - 공유로 들어온 글(`ShareTargetActivity`)은 `documentLaunchMode="always"`와 `onNewIntent` 저장을 지키고, 토스트는 메인 스레드에서만.
+- **AI 정리 공유도 PROCESS_TEXT에 결과를 돌려주지 않습니다**(`AiSortActivity`) — 결과를 주면 상대 앱이 고른 글을 바꿉니다.
+  외부에는 공유 글만 받으며, 기존 기록을 여는 `AiSortReviewActivity`는 비공개입니다. 앱 잠금을 풀기 전에는 제안을 보여 주거나 담지 않습니다.
+- **AI 정리의 첫 보관함 제안은 원문을 이어받습니다**(`AiSort.plan`·`AppRepository.applyAiSort`) — syncId·첨부·덧메모를 지킵니다.
+  보관함 제안이 없고 원문 남기기도 끄면 삭제 표식을 남깁니다. 새 기록의 식별자는 요청별로 고정합니다 — Room 저장 직후 앱이 꺼져
+  DataStore에 승인 상태만 남아도 두 번 담기지 않아야 합니다. 상태는 기기에만 두며 동기화/내보내기에 넣지 않습니다.
+- **AI 정리는 WorkManager가 묻습니다**(`AiSortWorker`, syncId별 KEEP·인터넷 조건). 실패와 중단은 성공 종료하고 실패 상태로 둡니다.
+  사용자의 다시 묻기 없이 유료 요청을 재전송하지 않습니다. `RUNNING`을 다시 받은 일꾼도 중단으로 처리합니다.
+  끝났을 때 시트가 앞에 있으면 알리지 않는데, **앞에 있는지는 onResume·onPause로 표시합니다**(`AiSortCoordinator.visible`) —
+  닫은 반투명 창의 onStop은 10초쯤 늦게 오기도 해서, onStop에 두면 [나중에] 뒤에 끝난 분석의 알림이 빠집니다. 답이 온 뒤에
+  창을 닫으면(`AiSortActivity.later`) 창이 같은 알림을 남깁니다 — 그때는 일꾼이 이미 알리지 않고 지나갔습니다.
+- **방금 저장한 기록은 번호나 syncId로 다시 읽습니다** — 칸 값으로 찾지 마세요. 저장은 칸을 다듬어(trim) 넣어서, 본문 앞 24자로
+  만든 제목이 빈칸으로 끝나면 못 찾습니다(1.29.0 검토 때 그런 글의 공유가 통째로 되돌려졌음 — `saveSharedContent`).
+- **시트(`ModalBottomSheet`) 안의 `LocalContext`는 액티비티가 아닙니다**(따로 창에 그려짐). 잠금 확인(`AppLockScreen` — BiometricPrompt)처럼
+  `FragmentActivity`가 있어야 하는 것은 액티비티를 넘겨 줍니다(`AiSortActivity`). 빠지면 잠금 화면이 아무것도 묻지 않고 멈춥니다.
+  시트에 `fillMaxHeight(…)`를 주지 마세요 — 시트가 제 높이를 화면 높이로 알고 위에 붙어, 아래 단추가 잘리고 밑으로 뒤 화면이 비칩니다.
 - 분류·설명은 같은 기록의 종류만 바꿉니다(새로 만들면 첨부·덧메모·syncId가 끊깁니다).
 - **붙여 둔 사진은 `attachmentImageRequest`로 그립니다**(`AttachmentThumbnails`·`PhotoThumbnail`·`AttachmentViewerDialog`).
   동기화가 주소를 서버 것(`appgoodwords://attachment/…`)으로 바꾸므로, 주소를 Coil에 그대로 넘기면 올리기 전에만 보이고

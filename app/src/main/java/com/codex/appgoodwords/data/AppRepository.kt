@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.Flow
 data class SharedSaveResult(
     val title: String,
     /** 같은 주소가 이미 있어서 담지 않았으면 true. */
-    val alreadyKept: Boolean
+    val alreadyKept: Boolean,
+    val syncId: String = ""
 )
 
 class AppRepository(
@@ -62,9 +63,11 @@ class AppRepository(
         return routineCheckDao.observeCountsBetween(start, end)
     }
 
-    suspend fun saveContent(draft: ContentDraft) {
+    suspend fun saveContent(draft: ContentDraft) { saveContentRecord(draft) }
+
+    private suspend fun saveContentRecord(draft: ContentDraft): Long {
         val existing = if (draft.id != 0L) contentItemDao.getById(draft.id) else null
-        contentItemDao.insert(
+        return contentItemDao.insert(
             ContentItemEntity(
                 id = if (draft.id == 0L) 0 else draft.id,
                 // 수정해도 syncId는 유지해야 다른 기기에서 같은 항목으로 인식된다.
@@ -326,12 +329,107 @@ class AppRepository(
         if (existing != null) {
             return@withTransaction SharedSaveResult(
                 title = existing.title.ifBlank { existing.body.take(24) },
-                alreadyKept = true
+                alreadyKept = true,
+                syncId = existing.syncId
             )
         }
 
-        saveContent(normalized)
-        SharedSaveResult(title = normalized.title, alreadyKept = false)
+        // 넣은 줄의 syncId를 번호로 읽어 돌려줍니다. 칸 값으로 다시 찾지 않습니다 — 저장은 칸을 다듬어(trim) 넣으므로
+        // 다듬기 전 값과 어긋나면 못 찾고, 그러면 공유가 통째로 되돌려집니다(1.29.0 검토에서 24번째 글자가 빈칸인 글이 그랬음).
+        val id = saveContentRecord(normalized)
+        SharedSaveResult(title = normalized.title, alreadyKept = false,
+            syncId = requireNotNull(contentItemDao.getById(id)).syncId)
+    }
+
+    suspend fun getContentBySyncId(syncId: String): ContentItemEntity? = contentItemDao.getBySyncId(syncId)
+
+    /**
+     * 승인한 제안만 한 트랜잭션으로 담습니다. DataStore와 Room은 함께 커밋할 수 없으므로 새 기록에는
+     * 요청별로 고정된 식별자를 줍니다. DB 커밋 직후 프로세스가 죽어 검토 상태가 남아도 재적용하지 않습니다.
+     * 원문을 이어받았거나 지웠다면 원문의 종류/부재 자체가 완료 증거입니다.
+     */
+    suspend fun applyAiSort(syncId: String, requestId: String, plan: AiSortPlan): Int = database.withTransaction {
+        require(requestId.isNotBlank())
+        if (plan.proposals.isEmpty()) return@withTransaction 0
+        val source = getContentBySyncId(syncId) ?: return@withTransaction 0
+        if (source.type != ContentType.INBOX) return@withTransaction 0
+        fun outputId(index: Int): String = java.util.UUID.nameUUIDFromBytes(
+            "ai-sort:$syncId:$requestId:$index".toByteArray(Charsets.UTF_8)
+        ).toString()
+        val receipts = plan.proposals.indices.map(::outputId).toSet()
+        if (routineDao.getAll().any { it.syncId in receipts } ||
+            todoDao?.getAll().orEmpty().any { it.syncId in receipts } ||
+            contentItemDao.getAll().any { it.syncId in receipts } ||
+            deletionDao?.getAll().orEmpty().any { it.syncId in receipts }) return@withTransaction 0
+
+        val checkedPlan = AiSort.plan(plan.proposals, !plan.deleteOriginal)
+        require(checkedPlan == plan) { "담을 제안을 다시 확인해 주세요." }
+        val books = bookDao?.getAll().orEmpty()
+        val allItems = contentItemDao.getAll()
+        val contentCategories = AiSort.contentCategories(allItems)
+        val likeGroups = AiSort.likeGroups(allItems)
+        plan.proposals.forEachIndexed { index, proposal ->
+            val p = AiSort.clean(proposal)
+            require(p.title.isNotBlank() || p.body.isNotBlank()) { "내용을 적어 주세요." }
+            val title = p.title.ifBlank { p.body.take(160) }
+            val body = p.body.ifBlank { p.title }
+            // 제목을 본문에서 끌어왔으면 덧말(할 일·루틴의 메모)에 같은 글을 또 넣지 않습니다.
+            val note = if (p.title.isBlank()) "" else p.body
+            // 종류마다 맞는 갈래만 받습니다(AiSort.categoryChoices — 좋아하는 것의 갈래는 글귀 카테고리가 아님).
+            val category = AiSort.categoryChoices(p.kind, contentCategories, likeGroups).firstOrNull { it == p.category }.orEmpty()
+            val type = p.kind.contentType
+            val now = System.currentTimeMillis()
+            if (index == plan.inheritIndex) {
+                val draft = ContentNormalizer.normalize(ContentDraft.fromItem(source).copy(
+                    type = requireNotNull(type), title = title, body = body, author = p.author, category = category
+                ))
+                ContentNormalizer.validate(draft)
+                // normalize의 주소 판정은 명시적으로 고른 종류를 덮지 않습니다. 출처 주소는 그대로 보존합니다.
+                contentItemDao.insert(source.copy(type = type, title = draft.title, body = draft.body,
+                    author = draft.author, category = draft.category, updatedAt = maxOf(now, source.updatedAt + 1)))
+            } else when (p.kind) {
+                AiSortKind.TODO -> {
+                    val due = AiSort.date(p.dueDate)
+                    val minutes = RoutineSchedule.parseClock(p.time)
+                    val reminder = if (due != null && minutes != null) due.atStartOfDay().plusMinutes(minutes.toLong())
+                        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else null
+                    val saved = saveTodo(TodoDraft(title = title, note = note, dueDate = due, remindAt = reminder))
+                    requireNotNull(todoDao).insert(saved.copy(syncId = outputId(index)))
+                }
+                AiSortKind.ROUTINE -> {
+                    val id = saveRoutineRecord(RoutineDraft(title = title, note = note, category = category,
+                        weekdays = RoutineSchedule.normalized(RoutineSchedule.maskOf(p.weekdays)),
+                        timeOfDay = RoutineSchedule.parseClock(p.time)))
+                    routineDao.insert(requireNotNull(routineDao.getById(id)).copy(syncId = outputId(index)))
+                }
+                AiSortKind.BOOK_QUOTE -> {
+                    val book = books.firstOrNull { it.syncId == p.bookSyncId }
+                        ?: error("책을 찾을 수 없습니다. 글귀로 바꾸거나 책을 다시 골라 주세요.")
+                    val quote = extractQuoteFromBook(book.id, body, p.page)
+                    contentItemDao.insert(quote.copy(syncId = outputId(index)))
+                }
+                else -> {
+                    val kind = requireNotNull(type)
+                    val normalized = ContentNormalizer.normalize(ContentDraft(type = kind, title = title,
+                        body = body, author = p.author, sourceUrl = source.sourceUrl, category = category)).copy(type = kind)
+                    ContentNormalizer.validate(normalized)
+                    val previousIds = contentItemDao.getAll().map { it.id }.toSet()
+                    val id = when {
+                        kind.isGoal -> saveGoal(0, kind, normalized.title, normalized.body)
+                        kind == ContentType.HAPPY_MOMENT -> saveHappyMoment(0, body, LocalDate.now(), emptyList(), emptyList())
+                        kind == ContentType.LIKE -> saveLike(0, title, category, p.body, emptyList())
+                        else -> saveContentRecord(normalized)
+                    }
+                    // 좋아하는 것은 기존 이름이 있으면 그 기록을 돌려줍니다. 그 식별자를 바꾸지 않습니다.
+                    val saved = requireNotNull(contentItemDao.getById(id))
+                    if (id !in previousIds) {
+                        contentItemDao.insert(saved.copy(syncId = outputId(index)))
+                    }
+                }
+            }
+        }
+        if (plan.deleteOriginal) deleteContent(source.id)
+        plan.proposals.size
     }
 
     /** 복사본을 만들지 않고 분류만 바꿔 원문·첨부·메모와 기기 간 식별자를 지킵니다. */
@@ -610,9 +708,11 @@ class AppRepository(
         ).toSet()
     }
 
-    suspend fun saveRoutine(draft: RoutineDraft) {
+    suspend fun saveRoutine(draft: RoutineDraft) { saveRoutineRecord(draft) }
+
+    private suspend fun saveRoutineRecord(draft: RoutineDraft): Long {
         val existing = if (draft.id != 0L) routineDao.getById(draft.id) else null
-        routineDao.insert(
+        return routineDao.insert(
             RoutineEntity(
                 id = if (draft.id == 0L) 0 else draft.id,
                 syncId = existing?.syncId ?: SyncIdentity.newId(),

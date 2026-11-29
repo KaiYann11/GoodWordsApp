@@ -57,6 +57,8 @@ fun TextCollectionScreen(
     contentMemos: List<ContentMemoEntity> = emptyList(),
     onPaste: (String) -> Unit = {},
     onClassifyItem: (ContentItemEntity) -> Unit = {},
+    onAiSort: ((ContentItemEntity) -> Unit)? = null,
+    aiSortBadges: Map<String, String> = emptyMap(),
     askingConceptId: Long? = null,
     /** 걸어 두지 않으면 묻는 단추를 아예 두지 않습니다. */
     onAskConcept: ((ContentItemEntity) -> Unit)? = null,
@@ -193,6 +195,11 @@ fun TextCollectionScreen(
                             maxLines = 8,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (isInbox && onAiSort != null) {
+                        OutlinedButton(onClick = { onAiSort(item) }, enabled = askingConceptId == null,
+                            modifier = Modifier.fillMaxWidth().testTag("inbox_ai_sort_${item.id}")) { Text("AI로 정리") }
+                        aiSortBadges[item.syncId]?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
                     }
                     if ((isInbox || isConcept) && onAskConcept != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

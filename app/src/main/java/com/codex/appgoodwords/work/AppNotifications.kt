@@ -706,6 +706,27 @@ object AppNotifications {
         return if (settings.notificationSoundEnabled) contentChannelId else contentSilentChannelId
     }
 
+    fun showAiSort(context: Context, syncId: String, state: com.codex.appgoodwords.data.AiSortState,
+                   preview: String, soundEnabled: Boolean, locked: Boolean) {
+        if (!hasNotificationPermission(context)) return
+        val failed = state.status == com.codex.appgoodwords.data.AiSortStatus.FAILED
+        val title = if (failed) "AI로 정리하지 못했습니다 · 원문은 임시저장소에 있습니다"
+            else "AI로 정리했습니다 · 제안 ${state.proposals.size}개"
+        val intent = com.codex.appgoodwords.AiSortActivity.openIntent(context, syncId)
+        val pending = PendingIntent.getActivity(context, 9_040, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, summaryChannelFor(soundEnabled))
+            .setSmallIcon(android.R.drawable.ic_menu_agenda).setContentTitle(title)
+            .setContentText(if (locked) "잠금을 풀고 제안을 확인해 주세요." else preview.take(100))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(pending)
+            .setAutoCancel(true).setSilent(!soundEnabled).build()
+        NotificationManagerCompat.from(context).notify("ai_sort:$syncId", 9_040, notification)
+    }
+
+    fun cancelAiSort(context: Context, syncId: String) {
+        NotificationManagerCompat.from(context).cancel("ai_sort:$syncId", 9_040)
+    }
+
     private fun summaryChannelFor(soundEnabled: Boolean): String {
         return if (soundEnabled) summaryChannelId else summarySilentChannelId
     }
@@ -724,6 +745,6 @@ object AppNotifications {
             ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun hasNotificationPermission(context: Context): Boolean = canPostNotifications(context)
+    internal fun hasNotificationPermission(context: Context): Boolean = canPostNotifications(context)
 
 }
