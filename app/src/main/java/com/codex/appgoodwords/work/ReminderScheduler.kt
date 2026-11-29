@@ -245,13 +245,13 @@ class ReminderScheduler(
     }
 
     /** 인터넷이 끊긴 채로 깨우면 횟수만 쓰고 실패합니다. */
-    private fun connectedConstraints(): Constraints =
+    internal fun connectedConstraints(): Constraints =
         Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
     /** 곧바로 돌게 합니다. 까닭과 Android 12 아래에서 보통 일꾼으로 거는 까닭은 [runDailyCoachNow]에 있습니다. */
-    private fun OneTimeWorkRequest.Builder.expedited(): OneTimeWorkRequest.Builder = apply {
+    internal fun OneTimeWorkRequest.Builder.expedited(): OneTimeWorkRequest.Builder = apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }

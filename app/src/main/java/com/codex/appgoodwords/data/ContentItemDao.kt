@@ -23,6 +23,10 @@ interface ContentItemDao {
     @Query("SELECT * FROM content_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ContentItemEntity?
 
+    /** 기기 간 식별자로 하나를 찾습니다(AI 정리처럼 숫자 id가 아니라 syncId를 들고 다니는 곳). syncId에는 유일 색인이 있습니다. */
+    @Query("SELECT * FROM content_items WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): ContentItemEntity?
+
     /** 같은 주소에서 가져온 서로 다른 문장은 각각 남깁니다. */
     @Query(
         "SELECT * FROM content_items WHERE type = :type AND title = :title " +

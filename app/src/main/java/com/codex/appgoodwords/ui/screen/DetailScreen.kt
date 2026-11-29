@@ -82,6 +82,8 @@ fun DetailScreen(
     /** 이 글귀를 할 일 하나로 옮깁니다. */
     onMakeTodo: (String) -> Unit = {},
     onClassify: () -> Unit = {},
+    onAiSort: (() -> Unit)? = null,
+    aiSortBadge: String? = null,
     askingConcept: Boolean = false,
     onAskConcept: () -> Unit = {},
     /** 서버에 올라간 사진을 받는 데 씁니다. 비어 있으면 그 사진은 "서버 연결 필요"로 보입니다. */
@@ -354,6 +356,10 @@ fun DetailScreen(
                             }
                         )
                     }
+                }
+                if (item.type == ContentType.INBOX && onAiSort != null) {
+                    OutlinedButton(onClick = onAiSort, enabled = !askingConcept, modifier = Modifier.fillMaxWidth()) { Text("AI로 정리") }
+                    aiSortBadge?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
                 }
                 if (item.type == ContentType.INBOX) {
                     OutlinedButton(

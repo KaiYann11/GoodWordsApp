@@ -7,6 +7,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class AppGoodWordsApplication : Application() {
     val container: AppContainer by lazy {
@@ -37,6 +40,13 @@ class AppGoodWordsApplication : Application() {
         applicationScope.launch {
             container.repository.seedDefaultsIfNeeded()
             container.reminderScheduler.sync(container.settingsStore.getSettings())
+        }
+
+        applicationScope.launch {
+            container.repository.observeAllContent()
+                .map { items -> items.filter { it.type == com.codex.appgoodwords.data.ContentType.INBOX }.map { it.syncId }.toSet() }
+                .distinctUntilChanged()
+                .collectLatest { container.aiSort.prune() }
         }
 
         // 시각을 정한 루틴의 알람(사용자가 정함, 2026-11-17). 앱이 떠 있는 동안 루틴·체크가 바뀔 때마다 다시 겁니다 —

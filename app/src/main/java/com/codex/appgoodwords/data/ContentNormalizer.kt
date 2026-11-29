@@ -15,7 +15,9 @@ object ContentNormalizer {
     fun normalize(draft: ContentDraft): ContentDraft {
         val generatedTitle = when {
             draft.title.isNotBlank() -> draft.title.trim()
-            draft.body.isNotBlank() -> draft.body.trim().take(TITLE_LIMIT)
+            // 잘린 자리에 빈칸이 남으면 지웁니다. 저장은 어차피 다듬어 넣는데, 여기 값이 빈칸으로 끝나면 같은 글 찾기
+            // (`findInboxMatch`)가 저장된 제목과 어긋나 같은 글을 또 담습니다.
+            draft.body.isNotBlank() -> draft.body.trim().take(TITLE_LIMIT).trimEnd()
             draft.sourceUrl.isNotBlank() -> draft.sourceUrl.trim()
             // 사진만 붙인 메모. 파일 이름은 대개 문서 번호("1000012345")라 무엇인지 알려 주지 못합니다.
             draft.imageUris.isNotEmpty() && draft.type == ContentType.MEMO -> PHOTO_MEMO_TITLE

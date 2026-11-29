@@ -18,6 +18,7 @@ class SettingsStore(
     private val context: Context
 ) {
     private object Keys {
+        val aiSortStates = stringPreferencesKey("ai_sort_states")
         val remindersEnabled = booleanPreferencesKey("reminders_enabled")
         val intervalMinutes = intPreferencesKey("interval_minutes")
         val legacyIntervalHours = intPreferencesKey("interval_hours")
@@ -360,6 +361,18 @@ class SettingsStore(
             preferences.remove(Keys.goalTimerGoal)
             preferences.remove(Keys.goalTimerStartedAt)
             preferences.remove(Keys.goalTimerStoppedAt)
+        }
+    }
+
+    /** 분석·검토는 이 기기에만 남습니다. 동기화/내보내기 설정과 별개입니다. */
+    val aiSortStatesFlow: Flow<Map<String, AiSortState>> = context.dataStore.data.map {
+        AiSort.decode(it[Keys.aiSortStates].orEmpty())
+    }
+
+    suspend fun updateAiSortStates(change: (Map<String, AiSortState>) -> Map<String, AiSortState>) {
+        context.dataStore.edit { preferences ->
+            val before = AiSort.decode(preferences[Keys.aiSortStates].orEmpty())
+            preferences[Keys.aiSortStates] = AiSort.encode(AiSort.prune(change(before)))
         }
     }
 

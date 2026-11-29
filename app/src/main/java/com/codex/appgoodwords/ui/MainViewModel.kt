@@ -186,6 +186,9 @@ class MainViewModel(
     val growthReports = container.repository.observeGrowthReports()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val aiSortStates = container.settingsStore.aiSortStatesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val aiFeedbackSettings = container.settingsStore.aiFeedbackSettingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiFeedbackSettings())
 

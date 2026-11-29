@@ -125,6 +125,27 @@ class SharedContentSaveTest {
         assertEquals("$TEST_MARK 행동은 감정이 따라올 때까지 기다리면 늘 늦다.", saved.body)
     }
 
+    /**
+     * 제목은 본문 앞 24자로 만듭니다. 그 끝이 빈칸인 글이 1.29.0 검토 중 통째로 담기지 않았습니다 — 다듬어 저장한 제목을
+     * 다듬기 전 값으로 다시 찾다 못 찾아 되돌렸습니다. 같은 글을 두 번 보내면 한 번만 담기는지도 봅니다.
+     */
+    @Test
+    fun aSentenceCutAtASpaceIsKeptOnceWithItsIdentity() = runBlocking {
+        val head = "$TEST_MARK ".padEnd(23, 'x')
+        val text = "$head 그 뒤로 이어지는 문장입니다."
+        assertTrue("시험 글의 24번째 글자가 빈칸이어야 합니다.", text.take(24).endsWith(" "))
+
+        val first = repository.saveSharedContent(SharedText.toDraft(text)!!)
+        val second = repository.saveSharedContent(SharedText.toDraft(text)!!)
+
+        val saved = keptItems().single()
+        assertFalse(first.alreadyKept)
+        assertEquals(saved.syncId, first.syncId)
+        assertTrue("같은 글이 두 벌 담겼습니다.", second.alreadyKept)
+        assertEquals(saved.syncId, second.syncId)
+        assertEquals(text.take(24).trimEnd(), saved.title)
+    }
+
     @Test
     fun twoDifferentQuotesBothStay() {
         // 주소가 없는 것끼리는 겹침을 보지 않습니다. 빈 주소로 묶으면 둘째 글귀가 조용히 버려집니다.
