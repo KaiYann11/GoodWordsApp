@@ -1,5 +1,8 @@
 package com.codex.appgoodwords.ui.screen
 
+import androidx.compose.ui.text.TextRange
+import java.time.LocalDate
+import com.codex.appgoodwords.data.BookNotes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -106,7 +109,9 @@ fun BookReviewScreen(
     /** 이 책에서 이미 뽑은 글귀([ReviewQuotes.normalized]로 다듬은 글). 후보에 ✓를 답니다. */
     savedQuotes: Set<String> = emptySet(),
     /** 알림 없이 저장합니다. 화면을 떠난 뒤에도 끝까지 하도록 화면 밖(뷰모델)에서 돌려야 합니다. */
-    onAutoSave: (String) -> Unit = {}
+    onAutoSave: (String) -> Unit = {},
+    /** 사진에서 승인한 글귀 여러 개(사용자가 정함, 2026-12-01). */
+    onExtractQuotes: (List<String>, Int) -> Unit = { texts, page -> texts.forEach { onExtractQuote(it, page) } }
 ) {
     // 화면을 처음 열 때의 글에서 시작합니다. 저장할 때마다 새 책이 흘러들어와 덮으면
     // 방금 친 글자가 사라집니다. 앱이 꺼졌다 켜져도 친 글이 남도록 저장해 둡니다.
@@ -183,6 +188,20 @@ fun BookReviewScreen(
                     text = book.displayAuthor,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PhotoQuoteButton(
+                    currentPage = book.currentPage,
+                    onApprove = { approval ->
+                        haptics.commit()
+                        if (approval.target != PhotoQuoteTarget.REVIEW) onExtractQuotes(approval.texts, approval.page)
+                        if (approval.target != PhotoQuoteTarget.QUOTE) {
+                            BookNotes.entry(LocalDate.now(), approval.page, approval.texts.joinToString("\n"))?.let { entry ->
+                                val text = BookNotes.append(draft.text, entry)
+                                draft = TextFieldValue(text, TextRange(text.length))
+                                picking = false
+                            }
+                        }
+                    }
                 )
             }
         }

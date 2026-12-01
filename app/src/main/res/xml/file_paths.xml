@@ -11,4 +11,8 @@
     <cache-path
         name="app_updates"
         path="updates/" />
+    <!-- 사진에서 글귀: 사진기 앱이 찍은 사진을 넣을 자리. 읽은 뒤 바로 지웁니다. -->
+    <cache-path
+        name="photo_quotes"
+        path="photo-quotes/" />
 </paths>

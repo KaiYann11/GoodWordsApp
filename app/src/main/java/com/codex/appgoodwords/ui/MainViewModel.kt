@@ -1421,6 +1421,11 @@ class MainViewModel(
         viewModelScope.launch { runCatching { container.repository.saveBookReview(bookId, review) } }
     }
 
+    /** 사진에서 승인한 글귀들. 넣은 개수를 돌려줍니다. */
+    suspend fun extractQuotesFromBook(bookId: Long, bodies: List<String>, page: Int): Result<Int> = runCatching {
+        bodies.filter { it.isNotBlank() }.onEach { container.repository.extractQuoteFromBook(bookId, it, page) }.size
+    }
+
     suspend fun extractQuoteFromBook(bookId: Long, body: String, page: Int): Result<Unit> = runCatching {
         container.repository.extractQuoteFromBook(bookId, body, page)
         Unit
