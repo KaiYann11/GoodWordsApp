@@ -45,6 +45,10 @@
           만든 글귀 카드 이미지를 다른 앱에 넘기려면 파일 자체가 아니라 content:// 주소로 줘야 합니다.
           내보내지 않고(exported=false), 받는 앱에만 한 번씩 읽기 권한을 넘깁니다.
         -->
+        <!-- 사진에서 글귀: 앱을 깔 때 Play 서비스가 한국어 글자 인식 모델을 미리 받아 둡니다. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr_korean" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -1625,6 +1625,15 @@ fun AppGoodWordsApp(
                                             )
                                         }
                                     },
+                                    onExtractQuotes = { id, texts, page ->
+                                        coroutineScope.launch {
+                                            val result = viewModel.extractQuotesFromBook(id, texts, page)
+                                            snackbarHostState.showSnackbar(
+                                                if (result.isSuccess) "보관함에 글귀 ${result.getOrDefault(0)}개를 넣었습니다."
+                                                else result.exceptionOrNull()?.message ?: "글귀를 넣지 못했습니다."
+                                            )
+                                        }
+                                    },
                                     onOpenReview = { id ->
                                         // 지난번 독후감 화면의 글(경로별 저장 상태)을 버리고 지금 책의 독후감에서 시작합니다.
                                         // 남겨 두면 그 사이 진도로 붙은 글이 빠진 옛 글이 되살아나 저절로 저장되며 덮었습니다(1.28.0~1.29.0).
@@ -2098,6 +2107,15 @@ fun AppGoodWordsApp(
                                             val result = viewModel.extractQuoteFromBook(book.id, body, page)
                                             snackbarHostState.showSnackbar(
                                                 if (result.isSuccess) "보관함에 글귀를 넣었습니다."
+                                                else result.exceptionOrNull()?.message ?: "글귀를 넣지 못했습니다."
+                                            )
+                                        }
+                                    },
+                                    onExtractQuotes = { texts, page ->
+                                        coroutineScope.launch {
+                                            val result = viewModel.extractQuotesFromBook(book.id, texts, page)
+                                            snackbarHostState.showSnackbar(
+                                                if (result.isSuccess) "보관함에 글귀 ${result.getOrDefault(0)}개를 넣었습니다."
                                                 else result.exceptionOrNull()?.message ?: "글귀를 넣지 못했습니다."
                                             )
                                         }

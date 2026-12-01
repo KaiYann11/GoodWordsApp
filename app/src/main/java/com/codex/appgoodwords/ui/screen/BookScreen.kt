@@ -100,7 +100,9 @@ fun BookScreen(
      */
     readingDaysBySyncId: Map<String, Int> = emptyMap(),
     /** 검색에서 고른 책. 그 자리로 굴려 주고 잠깐 강조합니다. */
-    focusId: Long? = null
+    focusId: Long? = null,
+    /** 사진에서 승인한 글귀 여러 개를 한 번에 넣습니다(알림 한 번). */
+    onExtractQuotes: (Long, List<String>, Int) -> Unit = { id, texts, page -> texts.forEach { onExtractQuote(id, it, page) } }
 ) {
     var editing by remember { mutableStateOf<BookDraft?>(null) }
     var pendingDelete by remember { mutableStateOf<BookEntity?>(null) }
@@ -220,6 +222,7 @@ fun BookScreen(
         ProgressDialog(
             book = book,
             onDismiss = { progressTarget = null },
+            onExtractQuotes = { texts, page -> onExtractQuotes(book.id, texts, page) },
             onSave = { page, reviewNote ->
                 onUpdateProgress(book.id, page, reviewNote)
                 progressTarget = null
@@ -546,7 +549,8 @@ private fun BookEditDialog(
 private fun ProgressDialog(
     book: BookEntity,
     onDismiss: () -> Unit,
-    onSave: (Int, String) -> Unit
+    onSave: (Int, String) -> Unit,
+    onExtractQuotes: (List<String>, Int) -> Unit = { _, _ -> }
 ) {
     var pageText by remember { mutableStateOf(if (book.currentPage > 0) book.currentPage.toString() else "") }
     var reviewNote by remember { mutableStateOf("") }
@@ -587,6 +591,19 @@ private fun ProgressDialog(
                     text = "적으면 날짜·쪽과 함께 독후감 끝에 붙습니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // 사진에서 글귀(사용자가 정함, 2026-12-01). 독후감에 넣을 글은 위 칸에 붙어 저장할 때 날짜·쪽과 함께 들어갑니다.
+                PhotoQuoteButton(
+                    currentPage = pageText.toIntOrNull() ?: book.currentPage,
+                    onApprove = { approval ->
+                        if (approval.target != PhotoQuoteTarget.REVIEW) onExtractQuotes(approval.texts, approval.page)
+                        if (approval.target != PhotoQuoteTarget.QUOTE) {
+                            val joined = approval.texts.joinToString("\n")
+                            reviewNote = if (reviewNote.isBlank()) joined else reviewNote.trimEnd() + "\n" + joined
+                        }
+                        // 사진 속 쪽이 적어 둔 쪽보다 뒤면 진도도 그 쪽으로 옮겨 둡니다.
+                        if (approval.page > (pageText.toIntOrNull() ?: 0)) pageText = approval.page.toString()
+                    }
                 )
             }
         },

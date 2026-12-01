@@ -23,8 +23,8 @@ android {
         applicationId = "com.codex.appgoodwords"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "1.30.0"
+        versionCode = 45
+        versionName = "1.31.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -113,6 +113,11 @@ dependencies {
     // 지금 도구로 쓸 수 있는 마지막 판입니다(AGENTS.md "조용히 망가지는 것들").
     implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     implementation("com.google.android.material:material:1.12.0")
+    // 책 사진의 글자를 휴대폰 안에서 읽습니다(사용자가 정함, 2026-12-01). 모델을 앱에 넣으면 APK가 28MB → 73MB라,
+    // Play 서비스가 한 번 받아 두는 모델을 씁니다(사용자가 고름). 받은 뒤에는 인터넷 없이 휴대폰에서 읽습니다.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.1")
+    // 모델 받기를 직접 청하는 ModuleInstall(18.2.0부터).
+    implementation("com.google.android.gms:play-services-base:18.5.0")
 
     ksp("androidx.room:room-compiler:2.6.1")
 
