@@ -277,7 +277,10 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
         item(key = "date") {
-            DateRow(onOpenCapture = onOpenCapture)
+            Column {
+                DateRow(onOpenCapture = onOpenCapture)
+                AiTalkHome()
+            }
         }
 
         // 앱을 열면 가장 먼저 보이는 자리입니다. 이 앱이 무엇인지가 여기서 드러납니다.

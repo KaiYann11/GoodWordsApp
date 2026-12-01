@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 class AppContainer(
     context: Context
 ) {
+    val aiTalk: AiTalkCoordinator by lazy { AiTalkCoordinator(this) }
     val aiSort: AiSortCoordinator by lazy { AiSortCoordinator(this) }
 
     val appContext: Context = context.applicationContext

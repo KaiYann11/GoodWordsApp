@@ -194,6 +194,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity android:name=".AiTalkActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.AppGoodWords.AiSort" />
         <activity
             android:name=".AiSortReviewActivity"
             android:exported="false"
