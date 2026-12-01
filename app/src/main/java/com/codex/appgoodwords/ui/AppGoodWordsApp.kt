@@ -1600,7 +1600,13 @@ fun AppGoodWordsApp(
                                             )
                                         }
                                     },
-                                    onOpenReview = { id -> pushRoute(reviewRoute(id)) },
+                                    onOpenReview = { id ->
+                                        // 지난번 독후감 화면의 글(경로별 저장 상태)을 버리고 지금 책의 독후감에서 시작합니다.
+                                        // 남겨 두면 그 사이 진도로 붙은 글이 빠진 옛 글이 되살아나 저절로 저장되며 덮었습니다(1.28.0~1.29.0).
+                                        val route = reviewRoute(id)
+                                        saveableStateHolder.removeState(route)
+                                        pushRoute(route)
+                                    },
                                     onOpenProgress = { id -> pushRoute(progressRoute(id)) }
                                 )
                             },
