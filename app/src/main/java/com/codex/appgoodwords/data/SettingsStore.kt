@@ -18,6 +18,7 @@ class SettingsStore(
     private val context: Context
 ) {
     private object Keys {
+        val aiTalkStates = stringPreferencesKey("ai_talk_states")
         val aiSortStates = stringPreferencesKey("ai_sort_states")
         val remindersEnabled = booleanPreferencesKey("reminders_enabled")
         val intervalMinutes = intPreferencesKey("interval_minutes")
@@ -365,6 +366,18 @@ class SettingsStore(
     }
 
     /** 분석·검토는 이 기기에만 남습니다. 동기화/내보내기 설정과 별개입니다. */
+    val aiTalkStatesFlow: Flow<List<AiTalkState>> = context.dataStore.data.map {
+        AiTalk.decode(it[Keys.aiTalkStates].orEmpty())
+    }
+
+    suspend fun updateAiTalkStates(change: (List<AiTalkState>) -> List<AiTalkState>) {
+        context.dataStore.edit { preferences ->
+            val next = change(AiTalk.decode(preferences[Keys.aiTalkStates].orEmpty()))
+            // 진행 중인 요청을 새 요청으로 밀어내지 않습니다. start에서 자리 수를 확인합니다.
+            preferences[Keys.aiTalkStates] = AiTalk.encode(next)
+        }
+    }
+
     val aiSortStatesFlow: Flow<Map<String, AiSortState>> = context.dataStore.data.map {
         AiSort.decode(it[Keys.aiSortStates].orEmpty())
     }

@@ -138,6 +138,7 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 | 날짜별 독서 진행 · 언제 돌아봤는지(날짜 차) | `BookProgressCalculator` · `GrowthCadence` |
 | 담기 전 다듬기 · 읽음으로 세지 않는 종류 · AI 추천 글귀의 갈래 | `ContentNormalizer` · `ContentType.personalTypes` · `AI_CATEGORY` |
 | 공유 글 AI 정리의 물음·답 읽기·책/갈래 맞추기(종류별 갈래 `categoryChoices` — 좋아하는 것은 좋아하는 것의 갈래와만)·담기 계획 | `AiSort` · 승인 저장 `AppRepository.applyAiSort` · 기기 상태 `SettingsStore.updateAiSortStates` · 예약/승인 `AiSortCoordinator` |
+| 'AI에게 말하기'의 물음(입력·날짜·요일만)·답 읽기·이름 맞추기(`AiTalk.match` — 담기는 `AiSort.match`를 거침)·질문 셈(`AiTalkQuestions` — 위 계산기만 부름, 못 한 것을 세지 않음)·실행과 묶음 되돌리기(`AiTalkExecutor` — 실행 앞뒤 스냅숏 차이를 기록해 되돌림)·상태 치우기(`AiTalk.prune`) | `AiTalk` · `AiTalkQuestions` · `AiTalkExecutor` · 예약/실행 `AiTalkCoordinator` · 기기 상태 `SettingsStore.updateAiTalkStates` |
 | AI에 일기·목표가 어디까지 나가는지(목표에 들인 시간은 숫자만, 글은 안 감) | `GrowthPrompt.diaryLine` · `GrowthPrompt.directionLines` (돌아보기·한마디 공용) |
 | 오늘 나눈 말·앞서 받은 말을 AI에 다시 싣는 범위 | `DailyCoachPrompt.talkLines`·`givenTipLines`·`givenQuoteLines` (공통 `sharedTalk`·`DailyCoachSharing` — 받을 때 허용했던 범위를 지금 끄면 제외) |
 | 지금의 글귀(홈 맨 위·위젯·알림이 함께 보는 것) | `SettingsStore.widgetContentIdFlow` · 고르기 `QuoteWidget.pickNextItem` · 홈 카드를 밀어 넘기기(안 읽었으면 읽음까지 — 사용자가 정함, 2026-11-18) `MainViewModel.swipeHomeQuote`(되돌리기 `undoHomeQuoteSwipe`) |
@@ -202,6 +203,9 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 - **AI 정리의 첫 보관함 제안은 원문을 이어받습니다**(`AiSort.plan`·`AppRepository.applyAiSort`) — syncId·첨부·덧메모를 지킵니다.
   보관함 제안이 없고 원문 남기기도 끄면 삭제 표식을 남깁니다. 새 기록의 식별자는 요청별로 고정합니다 — Room 저장 직후 앱이 꺼져
   DataStore에 승인 상태만 남아도 두 번 담기지 않아야 합니다. 상태는 기기에만 두며 동기화/내보내기에 넣지 않습니다.
+- **'AI에게 말하기'는 실행 앞뒤 스냅숏의 차이로 되돌립니다**(`AiTalkExecutor`·`AiTalkJournal`). 새로 쓰는 일을 더하면 그 기록의 표가
+  `AiTalkJournal.changed`·`matches`·`restore`에 모두 들어 있는지 보세요 — 빠지면 되돌리기가 그 기록만 남깁니다. 실행 뒤에는
+  `requestFullPush`(지난 날짜 체크·시간 기록)와 할 일 알람 다시 걸기를 합니다(`AiTalkCoordinator.afterChange`).
 - **AI 정리는 WorkManager가 묻습니다**(`AiSortWorker`, syncId별 KEEP·인터넷 조건). 실패와 중단은 성공 종료하고 실패 상태로 둡니다.
   사용자의 다시 묻기 없이 유료 요청을 재전송하지 않습니다. `RUNNING`을 다시 받은 일꾼도 중단으로 처리합니다.
   끝났을 때 시트가 앞에 있으면 알리지 않는데, **앞에 있는지는 onResume·onPause로 표시합니다**(`AiSortCoordinator.visible`) —

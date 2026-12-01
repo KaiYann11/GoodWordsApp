@@ -706,6 +706,23 @@ object AppNotifications {
         return if (settings.notificationSoundEnabled) contentChannelId else contentSilentChannelId
     }
 
+    fun showAiTalk(context: Context, id: String, soundEnabled: Boolean) {
+        if (!hasNotificationPermission(context)) return
+        val intent = com.codex.appgoodwords.AiTalkActivity.openIntent(context, id)
+        val pending = PendingIntent.getActivity(context, 9_041, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, summaryChannelFor(soundEnabled))
+            .setSmallIcon(android.R.drawable.ic_menu_agenda).setContentTitle("AI에게 말하기 · 확인할 답이 있습니다")
+            .setContentText("앱에서 검토해 주세요. 확인하기 전에는 실행하지 않습니다.")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(pending)
+            .setAutoCancel(true).setSilent(!soundEnabled).build()
+        NotificationManagerCompat.from(context).notify("ai_talk:$id", 9_041, notification)
+    }
+
+    fun cancelAiTalk(context: Context, id: String) {
+        NotificationManagerCompat.from(context).cancel("ai_talk:$id", 9_041)
+    }
+
     fun showAiSort(context: Context, syncId: String, state: com.codex.appgoodwords.data.AiSortState,
                    preview: String, soundEnabled: Boolean, locked: Boolean) {
         if (!hasNotificationPermission(context)) return

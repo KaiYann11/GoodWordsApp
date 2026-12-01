@@ -16,6 +16,7 @@ import com.codex.appgoodwords.ui.screen.animationsEnabled
 import com.codex.appgoodwords.ui.theme.Motion
 import com.codex.appgoodwords.data.DayComparisons
 import com.codex.appgoodwords.data.ReviewQuotes
+import com.codex.appgoodwords.data.AiTalkStatus
 import com.codex.appgoodwords.ui.screen.DayCompareScreen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -467,6 +468,30 @@ fun AppGoodWordsApp(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    // 'AI에게 말하기'로 방금 실행한 묶음에 '되돌리기'를 겁니다. 앱 아래 스낵바 자리에서 띄워야 어느 탭·어디까지 내려 보든
+    // 보입니다. 실행한 지 2분이 지난 것은 띄우지 않습니다 — 앱을 다시 켤 때마다 지난 실행이 다시 뜨지 않게.
+    val aiTalkStates by viewModel.aiTalkStates.collectAsStateWithLifecycle()
+    var aiTalkUndoShown by rememberSaveable { mutableStateOf("") }
+    val justApplied = aiTalkStates.firstOrNull {
+        it.status == AiTalkStatus.APPLIED && System.currentTimeMillis() - it.updatedAt < 120_000L
+    }
+    LaunchedEffect(justApplied?.id) {
+        val applied = justApplied ?: return@LaunchedEffect
+        if (aiTalkUndoShown == applied.id) return@LaunchedEffect
+        aiTalkUndoShown = applied.id
+        val result = snackbarHostState.showSnackbar(
+            "${applied.actions.count { it.selected }}개 실행했습니다",
+            actionLabel = "되돌리기",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            val undone = viewModel.undoAiTalk(applied.id)
+            snackbarHostState.showSnackbar(
+                if (undone.isSuccess) "되돌렸습니다." else "실행 뒤 바뀐 기록이 있어 되돌리지 않았습니다. AI에게 말하기에서 확인해 주세요."
+            )
+        }
+    }
 
     // 걸음 수는 Health Connect에서 읽습니다. 권한 창은 Health Connect가 띄웁니다(사용자가 정함, 2026-11-07).
     val healthPermissionLauncher = rememberLauncherForActivityResult(HealthSteps.permissionContract()) { granted ->

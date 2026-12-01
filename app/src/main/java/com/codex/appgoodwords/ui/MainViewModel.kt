@@ -189,6 +189,12 @@ class MainViewModel(
     val aiSortStates = container.settingsStore.aiSortStatesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    val aiTalkStates = container.settingsStore.aiTalkStatesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 'AI에게 말하기'로 실행한 묶음을 되돌립니다. 실행 뒤 바뀐 기록이 있으면 되돌리지 않고 실패로 돌려줍니다. */
+    suspend fun undoAiTalk(id: String): Result<Unit> = runCatching { container.aiTalk.undo(id) }
+
     val aiFeedbackSettings = container.settingsStore.aiFeedbackSettingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiFeedbackSettings())
 
