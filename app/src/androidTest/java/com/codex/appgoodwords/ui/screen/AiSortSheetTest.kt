@@ -98,4 +98,34 @@ class AiSortSheetTest {
         compose.onNodeWithTag(aiSortDiscardTag).performClick()
         assertTrue(discarded)
     }
+
+    @Test fun bookQuoteShowsProgressAndReviewLinksThatCanBeTurnedOff() {
+        val book = BookEntity(syncId = "book", title = "아주 작은 습관의 힘", currentPage = 40, totalPages = 300)
+        state.value = AiSortState(status = AiSortStatus.READY, proposals = listOf(
+            AiSortProposal(AiSortKind.BOOK_QUOTE, body = "습관은 복리다", bookSyncId = "book", bookTitle = book.title, page = 57)))
+        compose.setContent { AppGoodWordsTheme {
+            AiSortReview(state.value, "공유된 원문", books = listOf(book), onChange = { index, proposal ->
+                state.value = state.value.copy(proposals = state.value.proposals.mapIndexed { at, old -> if (at == index) proposal else old })
+            }, onKeepOriginal = {}, onApply = { applied = it }, onLater = {}, onDiscard = {}, onRetry = {}, onClassify = {})
+        } }
+        compose.onNodeWithText("진도도 57쪽으로 (지금 40쪽)").assertIsDisplayed()
+        compose.onNodeWithText("독후감에도 붙이기").assertIsDisplayed()
+        compose.onNodeWithTag(aiSortReviewTag(0)).performClick()
+        compose.onNodeWithTag(aiSortApplyTag).performClick()
+        val p = applied!!.proposals.single()
+        assertTrue(p.linkProgress)
+        assertFalse(p.addToReview)
+    }
+
+    @Test fun anEarlierPageSaysProgressStays() {
+        val book = BookEntity(syncId = "book", title = "책", currentPage = 80)
+        state.value = AiSortState(status = AiSortStatus.READY, proposals = listOf(
+            AiSortProposal(AiSortKind.BOOK_QUOTE, body = "앞 문장", bookSyncId = "book", bookTitle = "책", page = 12)))
+        compose.setContent { AppGoodWordsTheme {
+            AiSortReview(state.value, "원문", books = listOf(book), onChange = { _, _ -> }, onKeepOriginal = {},
+                onApply = {}, onLater = {}, onDiscard = {}, onRetry = {}, onClassify = {})
+        } }
+        compose.onNodeWithText("진도는 그대로 (지금 80쪽)").assertIsDisplayed()
+        compose.onNodeWithTag(aiSortProgressTag(0)).assertDoesNotExist()
+    }
 }

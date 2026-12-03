@@ -405,8 +405,9 @@ class AppRepository(
                 AiSortKind.BOOK_QUOTE -> {
                     val book = books.firstOrNull { it.syncId == p.bookSyncId }
                         ?: error("책을 찾을 수 없습니다. 글귀로 바꾸거나 책을 다시 골라 주세요.")
-                    val quote = extractQuoteFromBook(book.id, body, p.page)
+                    val quote = extractQuoteFromBook(book.id, body, p.page, advanceProgress = false)
                     contentItemDao.insert(quote.copy(syncId = outputId(index)))
+                    linkBookQuote(book.id, body, p.page, p.linkProgress, p.addToReview)
                 }
                 else -> {
                     val kind = requireNotNull(type)
@@ -1227,7 +1228,26 @@ class AppRepository(
      * 저자와 출처를 책에서 채워 주므로, 사용자는 문장과 쪽수만 적으면 됩니다.
      * 적은 쪽수가 지금 읽는 쪽보다 뒤면 진도도 함께 옮겨 줍니다. 뽑았다는 것은 거기까지 읽었다는 뜻입니다.
      */
-    suspend fun extractQuoteFromBook(bookId: Long, body: String, page: Int): ContentItemEntity {
+    /**
+     * 공유로 담은 책 글귀를 그 책의 진도·독후감과 잇습니다([AiSortProposal.linkProgress]·[AiSortProposal.addToReview]).
+     *
+     * 진도가 나아가면 [updateBookProgress]가 독후감 붙이기와 읽은 날 남기기까지 한 번에 합니다(진도 기록 창과 같은 길).
+     * 진도가 그대로면 독후감에만 `12월 3일 · 120쪽` 머리와 함께 붙입니다 — 쪽을 모르면 지금 진도 쪽을 적습니다.
+     */
+    suspend fun linkBookQuote(bookId: Long, body: String, page: Int, linkProgress: Boolean, addToReview: Boolean, today: LocalDate = LocalDate.now()) {
+        val dao = bookDao ?: return
+        val book = dao.getById(bookId) ?: return
+        val target = if (book.totalPages > 0) page.coerceAtMost(book.totalPages) else page
+        val note = if (addToReview) body else ""
+        if (linkProgress && target > book.currentPage) {
+            updateBookProgress(bookId, target, today = today, reviewNote = note)
+        } else if (addToReview) {
+            val entry = BookNotes.entry(today, if (page > 0) page else book.currentPage, body) ?: return
+            dao.insert(book.copy(review = BookNotes.append(book.review, entry), updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun extractQuoteFromBook(bookId: Long, body: String, page: Int, advanceProgress: Boolean = true): ContentItemEntity {
         val dao = bookDao ?: error("책을 찾을 수 없습니다.")
         val book = dao.getById(bookId) ?: error("책을 찾을 수 없습니다.")
         val text = body.trim()
@@ -1250,7 +1270,7 @@ class AppRepository(
         // 전체 쪽수로 다듬은 뒤에도 진도가 나아갈 때만 읽은 날을 남깁니다. 마지막 쪽을 넘겨 적은
         // 글귀가 진도 없는 독서로 잡히면 서버 saveBook과 다른 날을 셉니다.
         val nextPage = if (book.totalPages > 0) page.coerceAtMost(book.totalPages) else page
-        if (nextPage > book.currentPage) {
+        if (advanceProgress && nextPage > book.currentPage) {
             updateBookProgress(bookId, nextPage)
         }
         return quote.copy(id = id)

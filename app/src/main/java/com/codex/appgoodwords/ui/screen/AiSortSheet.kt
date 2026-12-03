@@ -20,6 +20,8 @@ internal const val aiSortRetryTag = "ai_sort_retry"
 internal const val aiSortKindTag = "ai_sort_kind"
 internal fun aiSortSelectedTag(index: Int) = "ai_sort_selected_$index"
 internal fun aiSortEditTag(index: Int) = "ai_sort_edit_$index"
+internal fun aiSortProgressTag(index: Int) = "ai_sort_progress_$index"
+internal fun aiSortReviewTag(index: Int) = "ai_sort_review_$index"
 
 /** 시트 내용은 액티비티·AI 호출과 분리해서 같은 상태를 목록 표시와 함께 봅니다. */
 @Composable
@@ -78,7 +80,12 @@ fun AiSortReview(
                                         AiSort.date(p.dueDate)?.let { "${it.monthValue}월 ${it.dayOfMonth}일" } ?: "언젠가", p.time
                                     ).filter { it.isNotBlank() }.joinToString(" · "))
                                     if (p.kind == AiSortKind.ROUTINE) Text(RoutineSchedule.daysLabel(RoutineSchedule.maskOf(p.weekdays)) + " · " + p.time.ifBlank { "상시" })
-                                    if (p.kind == AiSortKind.BOOK_QUOTE) Text(p.bookTitle + if (p.page > 0) " · ${p.page}쪽" else "")
+                                    if (p.kind == AiSortKind.BOOK_QUOTE) {
+                                        Text(p.bookTitle + if (p.page > 0) " · ${p.page}쪽" else "")
+                                        BookLinks(p, books.firstOrNull { it.syncId == p.bookSyncId }, index, enabled = !saving) {
+                                            onChange(index, it)
+                                        }
+                                    }
                                     if (p.reason.isNotBlank()) Text(p.reason, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -138,6 +145,30 @@ fun AiSortReview(
         text = { Column { listOf(ContentType.MEMO, ContentType.QUOTE, ContentType.IDEA).forEach { kind ->
             TextButton({ classifying = false; onClassify(kind) }) { Text(kind.label) }
         } } }, confirmButton = { TextButton({ classifying = false }) { Text("닫기") } })
+}
+
+/**
+ * 책 글귀 카드의 두 줄: 진도 옮기기와 독후감에도 붙이기(2026-12-03). 쪽이 지금 진도보다 뒤일 때만 진도 줄을 둡니다.
+ */
+@Composable
+private fun BookLinks(p: AiSortProposal, book: BookEntity?, index: Int, enabled: Boolean, onChange: (AiSortProposal) -> Unit) {
+    val current = book?.currentPage ?: 0
+    val target = if ((book?.totalPages ?: 0) > 0) p.page.coerceAtMost(book!!.totalPages) else p.page
+    if (target > current) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(p.linkProgress, { onChange(p.copy(linkProgress = it)) }, enabled = enabled,
+                modifier = Modifier.testTag(aiSortProgressTag(index)))
+            Text("진도도 ${target}쪽으로 (지금 ${current}쪽)", style = MaterialTheme.typography.bodySmall)
+        }
+    } else if (book != null) {
+        Text(if (p.page > 0) "진도는 그대로 (지금 ${current}쪽)" else "쪽을 모르면 진도는 그대로 (지금 ${current}쪽) · 눌러서 쪽을 적을 수 있습니다",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(p.addToReview, { onChange(p.copy(addToReview = it)) }, enabled = enabled,
+            modifier = Modifier.testTag(aiSortReviewTag(index)))
+        Text("독후감에도 붙이기", style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
