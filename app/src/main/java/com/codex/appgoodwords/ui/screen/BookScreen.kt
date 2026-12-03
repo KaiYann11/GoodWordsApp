@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
+import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.BookDraft
 import com.codex.appgoodwords.data.BookEntity
 import com.codex.appgoodwords.data.BookNotes
@@ -92,6 +95,9 @@ fun BookScreen(
     modifier: Modifier = Modifier,
     /** 책마다 그 책에서 뽑은 글귀가 몇 개인지. syncId로 셉니다. */
     quoteCountBySyncId: Map<String, Int> = emptyMap(),
+    linkedQuotes: List<ContentItemEntity> = emptyList(),
+    onOpenQuote: (ContentItemEntity) -> Unit = {},
+    onEditQuote: (ContentItemEntity) -> Unit = {},
     /**
      * 책마다 진도나 다 읽음을 남긴 날이 며칠인지. syncId로 셉니다.
      *
@@ -104,6 +110,50 @@ fun BookScreen(
     /** 사진에서 승인한 글귀 여러 개를 한 번에 넣습니다(알림 한 번). */
     onExtractQuotes: (Long, List<String>, Int) -> Unit = { id, texts, page -> texts.forEach { onExtractQuote(id, it, page) } }
 ) {
+    var quotesBookSyncId by rememberSaveable { mutableStateOf<String?>(null) }
+    val quotesBook = books.firstOrNull { it.syncId == quotesBookSyncId }
+    if (quotesBook != null) {
+        val quotes = remember(linkedQuotes, quotesBook.syncId) {
+            linkedQuotes.filter { it.type == ContentType.QUOTE && it.bookSyncId == quotesBook.syncId }
+                .sortedWith(compareBy<ContentItemEntity> { if (it.bookPage > 0) it.bookPage else Int.MAX_VALUE }
+                    .thenBy { it.createdAt }.thenBy { it.syncId })
+        }
+        AlertDialog(
+            onDismissRequest = { quotesBookSyncId = null },
+            title = { Text("${quotesBook.title} · 연결된 글귀 ${quotes.size}개") },
+            text = {
+                if (quotes.isEmpty()) {
+                    Text("아직 연결된 글귀가 없습니다.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(quotes, key = { it.syncId }) { quote ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(if (quote.bookPage > 0) "${quote.bookPage}쪽" else "쪽수 미입력",
+                                        style = MaterialTheme.typography.labelMedium)
+                                    Text(quote.body, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                                    Row {
+                                        TextButton(modifier = Modifier.testTag("book_quote_open_${quote.id}"), onClick = {
+                                            quotesBookSyncId = null
+                                            onOpenQuote(quote)
+                                        }) { Text("전체 보기") }
+                                        TextButton(modifier = Modifier.testTag("book_quote_edit_${quote.id}"), onClick = {
+                                            quotesBookSyncId = null
+                                            onEditQuote(quote)
+                                        }) { Text("수정") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { quotesBookSyncId = null }) { Text("닫기") } }
+        )
+    }
     var editing by remember { mutableStateOf<BookDraft?>(null) }
     var pendingDelete by remember { mutableStateOf<BookEntity?>(null) }
     var progressTarget by remember { mutableStateOf<BookEntity?>(null) }
@@ -179,6 +229,7 @@ fun BookScreen(
                     onProgress = { progressTarget = book },
                     onToggleFinished = { onToggleFinished(book.id) },
                     onExtract = { quoteTarget = book },
+                    onOpenQuotes = { quotesBookSyncId = book.syncId },
                     onOpenReview = { onOpenReview(book.id) },
                     onOpenProgress = { onOpenProgress(book.id) },
                     onDelete = { pendingDelete = book }
@@ -199,6 +250,7 @@ fun BookScreen(
                     onProgress = { progressTarget = book },
                     onToggleFinished = { onToggleFinished(book.id) },
                     onExtract = { quoteTarget = book },
+                    onOpenQuotes = { quotesBookSyncId = book.syncId },
                     onOpenReview = { onOpenReview(book.id) },
                     onOpenProgress = { onOpenProgress(book.id) },
                     onDelete = { pendingDelete = book }
@@ -273,6 +325,7 @@ private fun BookCard(
     book: BookEntity,
     quoteCount: Int,
     readingDays: Int = 0,
+    onOpenQuotes: () -> Unit = {},
     onOpenReview: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onEdit: () -> Unit,
@@ -362,11 +415,10 @@ private fun BookCard(
                         )
                     }
                     if (quoteCount > 0) {
-                        Text(
-                            text = "뽑은 글귀 ${quoteCount}개",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        TextButton(
+                            onClick = onOpenQuotes,
+                            modifier = Modifier.testTag("book_quotes_${book.id}")
+                        ) { Text("연결된 글귀 ${quoteCount}개 ›") }
                     }
                 }
             }

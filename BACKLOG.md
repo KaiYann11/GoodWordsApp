@@ -7,6 +7,13 @@
 **버전·개수는 여기 적지 않습니다** — 적어 두면 반드시 어긋납니다. 지금 어디까지 왔는지는
 `git log --oneline`(게시 커밋)과 `app/build.gradle.kts`가 알려 줍니다.
 
+## 책별 글귀 목록 (2026-12-04, 1.33.0 게시 대상)
+
+- `book-quotes-list` 브랜치: 독서 카드의 **연결된 글귀 N개 ›** → 책 syncId로 거른 목록 → 전체 보기·기존 글귀 수정 화면. 제목이 같은 다른 책은 섞이지 않습니다.
+- 목록을 닫은 다음 이동하며, 수정 폼의 옛 저장 상태를 지웁니다. 글귀만 수정하고 독후감은 그대로 둡니다.
+- 공유 AI·독후감 연계가 게시된 1.32.0 (`1ab87c7`) 위에 적용했습니다. 사용자의 12월 4일 진행 요청에 따라 1.33.0 / versionCode 47로 게시합니다.
+- 검증: Windows 격리 폴더 `C:/coding/ChatGPT/AppGoodWords-bq-check`에서 유닛 872개, debug·androidTest·release 빌드 통과. 별도 emulator-5562에서 BookScreenTest·BookReviewScreenTest·BookRepositoryTest 40개 통과(목록·전체 보기·수정 버튼 실제 클릭 포함). 서버 시험 269개 통과. 모두 실패·건너뜀 0. 검증용 에뮬레이터는 종료했습니다.
+
 ## 이어서 할 사람에게 (2026-12-01)
 
 다른 세션·다른 도구가 이어받을 때 읽는 절입니다. 일하는 자리(맥 운영 서버·윈도우 빌드·Orca·Taildrop·`gh`)는 `AGENTS.md`,

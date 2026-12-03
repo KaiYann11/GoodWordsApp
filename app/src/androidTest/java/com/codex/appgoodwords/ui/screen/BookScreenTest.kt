@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.BookDraft
 import com.codex.appgoodwords.data.BookEntity
 import com.codex.appgoodwords.data.BookStatus
@@ -117,7 +119,7 @@ class BookScreenTest {
             )
         }
 
-        compose.onNodeWithText("뽑은 글귀 3개").assertIsDisplayed()
+        compose.onNodeWithText("연결된 글귀 3개 ›").assertIsDisplayed()
     }
 
     @Test
@@ -187,6 +189,37 @@ class BookScreenTest {
 
         compose.onNodeWithText("11월 8일 · 120쪽 — 좋다").assertIsDisplayed()
         compose.onNodeWithTag(bookNoteToggleTag(3)).assertDoesNotExist()
+    }
+
+    @Test
+    fun linkedQuotesUseBookIdentityAndDismissBeforeEditing() {
+        val quote = ContentItemEntity(id = 10, syncId = "quote-10", type = ContentType.QUOTE,
+            title = "같은 제목", body = "이 책의 문장", bookSyncId = "book-1", bookPage = 12)
+        var edited: Long? = null
+        var opened: Long? = null
+        compose.setContent {
+            BookScreen(
+                books = listOf(book(1, "같은 제목")),
+                quoteCountBySyncId = mapOf("book-1" to 1),
+                linkedQuotes = listOf(quote, quote.copy(id = 11, syncId = "quote-11",
+                    body = "다른 책 문장", bookSyncId = "book-2")),
+                onEditQuote = { edited = it.id },
+                onOpenQuote = { opened = it.id },
+                onSaveBook = {}, onUpdateProgress = { _, _, _ -> }, onToggleFinished = {},
+                onDeleteBook = {}, onExtractQuote = { _, _, _ -> }, onOpenReview = {}, onOpenProgress = {}
+            )
+        }
+        compose.onNodeWithTag("book_quotes_1").performClick()
+        compose.onNodeWithText("이 책의 문장").assertIsDisplayed()
+        compose.onNodeWithText("12쪽").assertIsDisplayed()
+        compose.onNodeWithText("다른 책 문장").assertDoesNotExist()
+        compose.onNodeWithTag("book_quote_open_10").performClick()
+        assertEquals(10L, opened)
+        compose.onNodeWithText("이 책의 문장").assertDoesNotExist()
+        compose.onNodeWithTag("book_quotes_1").performClick()
+        compose.onNodeWithTag("book_quote_edit_10").performClick()
+        assertEquals(10L, edited)
+        compose.onNodeWithText("이 책의 문장").assertDoesNotExist()
     }
 
     private fun book(
