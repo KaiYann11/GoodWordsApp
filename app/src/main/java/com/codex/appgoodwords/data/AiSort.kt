@@ -29,7 +29,14 @@ data class AiSortProposal(
     val weekdays: List<Int> = emptyList(), val bookTitle: String = "", val page: Int = 0,
     val reason: String = "", val selected: Boolean = true,
     // 책 목록은 답을 받은 뒤 기기 안에서만 맞춥니다. 이 값은 물음에 들어가지 않습니다.
-    val bookSyncId: String = ""
+    val bookSyncId: String = "",
+    /**
+     * 책 글귀를 그 책의 기록과 잇습니다(사용자 요청, 2026-12-03 "책 내용이면 현재 페이지와 독후감 추가 기능까지 연계").
+     * [linkProgress]: 쪽이 지금 진도보다 뒤면 진도를 그 쪽으로 옮깁니다(앞이면 그대로). [addToReview]: 독후감 끝에
+     * 날짜·쪽 머리와 함께 붙입니다. 둘 다 처음엔 켜져 있고 검토 카드에서 끕니다. AI 답에는 없는 칸입니다.
+     */
+    val linkProgress: Boolean = true,
+    val addToReview: Boolean = true
 )
 
 enum class AiSortStatus { WAITING, RUNNING, READY, FAILED, APPLYING }
@@ -108,7 +115,8 @@ object AiSort {
             json.text("category", 100), json.text("dueDate", 20), json.text("time", 10),
             (0 until days.length()).mapNotNull { days.opt(it)?.toString()?.toIntOrNull() },
             json.text("bookTitle", 200), json.optInt("page", 0), json.text("reason", 300),
-            json.optBoolean("selected", true), json.text("bookSyncId", 100)
+            json.optBoolean("selected", true), json.text("bookSyncId", 100),
+            json.optBoolean("linkProgress", true), json.optBoolean("addToReview", true)
         )).takeIf { it.title.isNotBlank() || it.body.isNotBlank() }
     }
 
@@ -173,6 +181,7 @@ object AiSort {
                 put("category", p.category); put("dueDate", p.dueDate); put("time", p.time)
                 put("weekdays", JSONArray(p.weekdays)); put("bookTitle", p.bookTitle); put("page", p.page)
                 put("reason", p.reason); put("selected", p.selected); put("bookSyncId", p.bookSyncId)
+                put("linkProgress", p.linkProgress); put("addToReview", p.addToReview)
             }) } })
         }) }
     }.toString()

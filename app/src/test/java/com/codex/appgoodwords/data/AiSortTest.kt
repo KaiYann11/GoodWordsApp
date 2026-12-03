@@ -113,10 +113,19 @@ class AiSortTest {
     @Test fun stateRoundTripIncludesChoicesAndRecoveryPhase() {
         val state = AiSortState(requestId = "request", status = AiSortStatus.APPLYING, updatedAt = 42,
             proposals = listOf(AiSortProposal(AiSortKind.BOOK_QUOTE, body = "글", selected = false,
-                bookSyncId = "book", bookTitle = "책", page = 12, weekdays = listOf(1, 5))),
+                bookSyncId = "book", bookTitle = "책", page = 12, weekdays = listOf(1, 5),
+                linkProgress = false, addToReview = false)),
             summary = "요약", error = "사유", rawAnswer = "받은 글", model = "답한 모델", keepOriginal = true)
         assertEquals(mapOf("source" to state), AiSort.decode(AiSort.encode(mapOf("source" to state))))
         assertTrue(AiSort.decode("깨진 JSON").isEmpty())
+    }
+
+    @Test fun bookLinksAreOnWhenTheAnswerOrAnOldStateHasNone() {
+        val p = AiSort.parse("""{"proposals":[{"kind":"BOOK_QUOTE","body":"글","bookTitle":"책","page":3}]}""").proposals.single()
+        assertTrue(p.linkProgress && p.addToReview)
+        val old = """{"s":{"requestId":"r","status":"READY","proposals":[{"kind":"QUOTE","body":"글"}]}}"""
+        val q = AiSort.decode(old).getValue("s").proposals.single()
+        assertTrue(q.linkProgress && q.addToReview)
     }
 
     @Test fun pruningDropsMissingSourcesAndKeepsAtMostThirtyMostRecent() {

@@ -75,6 +75,47 @@ class AiSortApplyTest {
         assertEquals(0, repo.applyAiSort(source.syncId, "request", plan))
     }
 
+    @Test fun bookQuoteMovesProgressAndAddsToTheReview() = runBlocking {
+        val source = source()
+        val bookId = db.bookDao().insert(BookEntity(syncId = "book", title = "책", totalPages = 300, currentPage = 40, review = "앞 글"))
+        val plan = AiSort.plan(listOf(AiSortProposal(AiSortKind.BOOK_QUOTE, body = "책의 문장", bookSyncId = "book", bookTitle = "책", page = 57)), false)
+        assertEquals(1, repo.applyAiSort(source.syncId, "request", plan))
+        val book = db.bookDao().getById(bookId)!!
+        assertEquals(57, book.currentPage)
+        assertTrue(book.review, book.review.startsWith("앞 글\n\n"))
+        assertTrue(book.review, book.review.endsWith(" · 57쪽\n책의 문장"))
+        assertEquals(1, db.bookReadingLogDao().getAll().size)
+    }
+
+    @Test fun bookQuoteCanSkipProgressOrReview() = runBlocking {
+        val bookId = db.bookDao().insert(BookEntity(syncId = "book", title = "책", currentPage = 40))
+        val first = source()
+        repo.applyAiSort(first.syncId, "r1", AiSort.plan(listOf(AiSortProposal(AiSortKind.BOOK_QUOTE, body = "진도는 두고",
+            bookSyncId = "book", page = 57, linkProgress = false)), false))
+        var book = db.bookDao().getById(bookId)!!
+        assertEquals(40, book.currentPage)
+        assertTrue(book.review, book.review.endsWith(" · 57쪽\n진도는 두고"))
+        val reviewBefore = book.review
+        val second = ContentItemEntity(syncId = "source2", type = ContentType.INBOX, title = "둘째", body = "둘째 원문")
+        db.contentItemDao().insert(second)
+        repo.applyAiSort("source2", "r2", AiSort.plan(listOf(AiSortProposal(AiSortKind.BOOK_QUOTE, body = "독후감은 두고",
+            bookSyncId = "book", page = 60, addToReview = false)), false))
+        book = db.bookDao().getById(bookId)!!
+        assertEquals(60, book.currentPage)
+        assertEquals(reviewBefore, book.review)
+    }
+
+    @Test fun anEarlierOrUnknownPageKeepsProgressAndUsesTheCurrentPage() = runBlocking {
+        val bookId = db.bookDao().insert(BookEntity(syncId = "book", title = "책", currentPage = 80))
+        val source = source()
+        repo.applyAiSort(source.syncId, "r", AiSort.plan(listOf(AiSortProposal(AiSortKind.BOOK_QUOTE, body = "쪽 모름",
+            bookSyncId = "book")), false))
+        val book = db.bookDao().getById(bookId)!!
+        assertEquals(80, book.currentPage)
+        assertTrue(book.review, book.review.endsWith(" · 80쪽\n쪽 모름"))
+        assertEquals(0, db.contentItemDao().getAll().single().bookPage)
+    }
+
     @Test fun keptOriginalStillCannotProduceDuplicatesAfterRepositoryRecreation() = runBlocking {
         val source = source()
         val plan = AiSort.plan(listOf(AiSortProposal(AiSortKind.TODO, title = "할 일")), true)
