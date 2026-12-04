@@ -5,6 +5,10 @@ import java.time.LocalDate
 import com.codex.appgoodwords.data.BookNotes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,6 +104,7 @@ private const val AUTOSAVE_DELAY_MS = 1_500L
  * (트렌드코리아 2026 독후감이 그렇게 사라진 것으로 봄). 치다가 1.5초 멈추면, 화면을 떠나면, 앱이 뒤로 가면 [onAutoSave]로
  * 알림 없이 저장합니다. 앱이 꺼져도 친 글은 되살아납니다(rememberSaveable).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookReviewScreen(
     book: BookEntity,
@@ -167,15 +172,19 @@ fun BookReviewScreen(
         )
     }
 
+    // 자판이 올라와도 창은 줄지 않습니다(가장자리까지 그리는 창 — AGENTS.md). 그래서 1.33.0까지는 글 칸 아래쪽이
+    // 자판에 깔려 치는 글자가 안 보였습니다(사용자, 2026-12-04). 자판만큼은 이 화면이 비킵니다 — 아래 시스템 막대·하단 바
+    // 몫은 부르는 쪽이 consumeWindowInsets(innerPadding)로 빼 주어야 겹쳐 세지 않습니다.
+    // 자판이 떠 있는 동안에는 책 카드와 안내 글을 접어 글 칸에 자리를 줍니다.
+    val typing = WindowInsets.isImeVisible && !picking
     Column(
-        // 자판 자리는 창이 줄면서 Scaffold가 비켜 줍니다(manifest의 adjustResize).
-        // 여기서 한 번 더 비키면 글 칸 아래에 쓰지 못하는 빈자리가 생깁니다.
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Card(
+        if (!typing) Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -273,7 +282,8 @@ fun BookReviewScreen(
                 )
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 치는 동안 안내 글은 접습니다. 글을 길게 눌러 고르면 다시 나와 '고른 문장 글귀로'를 누를 수 있습니다.
+            if (!typing || selected.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (selected.isBlank()) {
                         "쓴 글은 저절로 저장됩니다. 글귀는 위 ‘글귀 고르기’에서 문장을 눌러 뽑거나, 글 안을 길게 눌러 골라 뽑습니다."
