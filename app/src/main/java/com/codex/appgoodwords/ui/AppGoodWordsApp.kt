@@ -1568,10 +1568,18 @@ fun AppGoodWordsApp(
                                 BookScreen(
                                     books = books,
                                     focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.BOOK },
+                                    linkedQuotes = allItems,
+                                    onOpenQuote = { item -> openItemDetail(AppTab.LIBRARY, item.id) },
+                                    onEditQuote = { item ->
+                                        val route = editRoute(AppTab.LIBRARY, item.id)
+                                        saveableStateHolder.removeState(route)
+                                        pushRoute(route)
+                                        addFormVersion += 1
+                                    },
                                     // 책마다 그 책에서 뽑은 글귀가 몇 개인지 세어 카드에 보여 줍니다.
                                     quoteCountBySyncId = remember(allItems) {
                                         allItems
-                                            .filter { it.bookSyncId.isNotBlank() }
+                                            .filter { it.type == ContentType.QUOTE && it.bookSyncId.isNotBlank() }
                                             .groupingBy { it.bookSyncId }
                                             .eachCount()
                                     },
