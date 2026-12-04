@@ -2092,7 +2092,10 @@ fun AppGoodWordsApp(
                                 LaunchedEffect(destination.reviewBookId) { popRoute() }
                             } else {
                                 BookReviewScreen(
-                                    modifier = Modifier.padding(innerPadding),
+                                    // 자판만큼은 화면이 비킵니다. 하단 바·시스템 막대 몫은 겹쳐 세지 않게 여기서 빼 줍니다.
+                                    modifier = Modifier
+                                        .padding(innerPadding)
+                                        .consumeWindowInsets(innerPadding),
                                     book = book,
                                     // 이 책에서 이미 뽑은 글귀 — 따옴표 후보에 ✓를 답니다(사용자가 고름, 2026-11-28).
                                     savedQuotes = remember(allItems, book.syncId) {

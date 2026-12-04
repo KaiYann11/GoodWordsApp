@@ -269,6 +269,8 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 - **자판이 올라와도 창은 줄지 않습니다**(가장자리까지 그리는 창 — Android 15 에뮬레이터에서 확인, `adjustResize`는 자판 높이만
   알려 줍니다). 맨 아래에 붙은 입력 칸은 `consumeWindowInsets(innerPadding).imePadding()`으로 비킵니다(대화 화면) —
   `consumeWindowInsets` 없이 붙이면 아래 시스템 막대 몫이 겹쳐 입력 칸과 자판 사이에 빈 줄이 생깁니다. 긴 글 화면의 버튼은 글 위에 둡니다.
+  화면 높이를 채우는 글 칸(`weight(1f)`, 독후감)도 같습니다 — 1.33.0까지 독후감 화면은 "창이 준다"고 보고 비키지 않아 글 칸
+  아래쪽이 자판에 깔렸습니다(1.33.1에서 고침). 글 칸을 새로 만들면 자판을 띄워 칸 아래 끝이 자판 위에 있는지 눈으로 봅니다.
 
 ## 이 앱이 지키는 원칙
 
