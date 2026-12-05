@@ -12,6 +12,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.codex.appgoodwords.ui.LatestCheckSnackbar
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -78,6 +81,83 @@ class ComboSnackbarTest {
 
         compose.onNodeWithText("앞 글귀로 돌아갔습니다.").assertIsDisplayed()
         compose.onNodeWithTag(comboSnackbarTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun rapidChecksReplaceTheNoticeAndUndoOnlyTheLastCheck() {
+        showHost()
+        val latest = LatestCheckSnackbar(host)
+        val saved = mutableListOf<Int>()
+        val undone = mutableListOf<Int>()
+        compose.runOnIdle {
+            repeat(20) { index ->
+                val token = latest.begin()
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    saved += index
+                    if (latest.show(token) { host.showSnackbar("check-$index", "되돌리기") } == SnackbarResult.ActionPerformed) {
+                        undone += index
+                    }
+                }
+            }
+            assertEquals("check-19", host.currentSnackbarData?.visuals?.message)
+            assertEquals((0..19).toList(), saved)
+        }
+        compose.onNodeWithText("check-19").assertIsDisplayed()
+        compose.onNodeWithText("되돌리기").performClick()
+        compose.runOnIdle { assertEquals(listOf(19), undone) }
+    }
+
+    @Test
+    fun anOlderSaveFinishingLateCannotReplaceTheNewestNotice() {
+        showHost()
+        val latest = LatestCheckSnackbar(host)
+        val gate = CompletableDeferred<Unit>()
+        var oldSaveFinished = false
+        compose.runOnIdle {
+            val old = latest.begin()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                gate.await()
+                oldSaveFinished = true
+                latest.show(old) { host.showSnackbar("old") }
+            }
+            val fresh = latest.begin()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { latest.show(fresh) { host.showSnackbar("new") } }
+            gate.complete(Unit)
+        }
+        compose.runOnIdle {
+            assertEquals(true, oldSaveFinished)
+            assertEquals("new", host.currentSnackbarData?.visuals?.message)
+        }
+        compose.onNodeWithText("new").assertIsDisplayed()
+        compose.onNodeWithText("old").assertDoesNotExist()
+    }
+
+    @Test
+    fun replacingFeedbackDoesNotCancelAnUndoAlreadyRequested() {
+        showHost()
+        val latest = LatestCheckSnackbar(host)
+        val gate = CompletableDeferred<Unit>()
+        var undone = false
+        compose.runOnIdle {
+            val first = latest.begin()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                if (latest.show(first) { host.showSnackbar("first", "되돌리기") } == SnackbarResult.ActionPerformed) {
+                    gate.await()
+                    undone = true
+                    latest.show(first) { host.showSnackbar("old undo finished") }
+                }
+            }
+        }
+        compose.onNodeWithText("되돌리기").performClick()
+        compose.runOnIdle {
+            val fresh = latest.begin()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { latest.show(fresh) { host.showSnackbar("second") } }
+            gate.complete(Unit)
+        }
+        compose.runOnIdle {
+            assertEquals(true, undone)
+            assertEquals("second", host.currentSnackbarData?.visuals?.message)
+        }
     }
 
     /** 앱과 같은 아래 알림 자리([AppSnackbar])를 띄웁니다. */

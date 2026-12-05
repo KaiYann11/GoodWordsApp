@@ -467,6 +467,7 @@ fun AppGoodWordsApp(
     var growthPreview by remember { mutableStateOf<String?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val checkSnackbar = remember(snackbarHostState) { LatestCheckSnackbar(snackbarHostState) }
     val coroutineScope = rememberCoroutineScope()
 
     // 'AI에게 말하기'로 방금 실행한 묶음에 '되돌리기'를 겁니다. 앱 아래 스낵바 자리에서 띄워야 어느 탭·어디까지 내려 보든
@@ -666,25 +667,26 @@ fun AppGoodWordsApp(
      * 마무리의 "했는데 못 적은 루틴"이 같은 길입니다.
      */
     fun checkRoutineOffersUndo(routine: RoutineEntity, date: LocalDate) {
+        val feedbackToken = checkSnackbar.begin()
         coroutineScope.launch {
             val result = viewModel.checkRoutine(routine.id, date)
             val check = result.getOrNull()
             if (check == null) {
-                snackbarHostState.showSnackbar(
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(
                     result.exceptionOrNull()?.message ?: "루틴을 체크하지 못했습니다."
-                )
+                ) }
                 return@launch
             }
-            val action = snackbarHostState.showSnackbar(
+            val action = checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(
                 message = "${routine.title}: ${RoutineDays.spoken(check.date, LocalDate.now())} ${check.count}회",
                 actionLabel = "되돌리기",
                 duration = SnackbarDuration.Short
-            )
+            ) }
             if (action == SnackbarResult.ActionPerformed) {
                 val undone = viewModel.undoRoutineCheck(check.syncId).getOrDefault(false)
-                snackbarHostState.showSnackbar(
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(
                     if (undone) "${routine.title}: 방금 한 번을 지웠습니다." else "이미 지워진 기록입니다."
-                )
+                ) }
             }
         }
     }
@@ -694,30 +696,30 @@ fun AppGoodWordsApp(
      * 사라져 거기서는 읽음을 거둘 수 없습니다. 연달아 밀면 앞의 알림은 거두고 마지막 한 번만 되돌립니다.
      */
     fun swipeHomeQuote(item: ContentItemEntity) {
+        val feedbackToken = checkSnackbar.begin()
         coroutineScope.launch {
             val result = viewModel.swipeHomeQuote(item.id)
-            snackbarHostState.currentSnackbarData?.dismiss()
             val swipe = result.getOrNull()
             if (swipe == null) {
-                snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "글귀를 넘기지 못했습니다.")
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "글귀를 넘기지 못했습니다.") }
                 return@launch
             }
             // 이 밀기로 읽었으면 보관함처럼 콤보 알약으로 띄우고 되돌리기를 그 끝에 답니다(사용자가 고름, 2026-11-18).
             val combo = swipe.comboVisuals(readToday = viewModel.confirmedTodayIds.value.size)
             val action = if (combo != null) {
-                snackbarHostState.showSnackbar(combo)
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(combo) }
             } else {
-                snackbarHostState.showSnackbar(
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(
                     message = swipe.message,
                     actionLabel = "되돌리기".takeIf { swipe.canUndo },
                     duration = SnackbarDuration.Short
-                )
+                ) }
             }
             if (action == SnackbarResult.ActionPerformed) {
                 val undone = viewModel.undoHomeQuoteSwipe(swipe)
-                snackbarHostState.showSnackbar(
+                checkSnackbar.show(feedbackToken) { snackbarHostState.showSnackbar(
                     if (undone.isSuccess) swipe.undoneMessage else undone.exceptionOrNull()?.message ?: "되돌리지 못했습니다."
-                )
+                ) }
             }
         }
     }
@@ -727,17 +729,22 @@ fun AppGoodWordsApp(
      * 다시 누르면 거둡니다 — 보관함 알약처럼 잠깐만 둡니다. 거두면 "읽음 취소" 알약입니다.
      */
     fun confirmHomeQuote(item: ContentItemEntity) {
+        val feedbackToken = checkSnackbar.begin()
         coroutineScope.launch {
             val result = viewModel.toggleContentConfirmed(item.id)
             val confirmed = result.getOrNull()
             if (confirmed == null) {
-                showConfirmFeedback(result)
+                checkSnackbar.show(feedbackToken) {
+                    snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "확인 상태를 바꾸지 못했습니다.")
+                }
                 return@launch
             }
-            snackbarHostState.currentSnackbarData?.dismiss()
             val combo = ComboSnackbarVisuals.toggled(confirmed, count = viewModel.confirmedTodayIds.value.size)
             // 스낵바의 가장 짧은 때(4초)는 칭찬으로는 길어서 보관함 알약과 같은 때에 거둡니다.
-            withTimeoutOrNull(COMBO_PILL_MILLIS) { snackbarHostState.showSnackbar(combo) }
+            checkSnackbar.show(feedbackToken) {
+                withTimeoutOrNull(COMBO_PILL_MILLIS) { snackbarHostState.showSnackbar(combo) }
+                    ?: SnackbarResult.Dismissed
+            }
         }
     }
 
