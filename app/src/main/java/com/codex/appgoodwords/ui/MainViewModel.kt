@@ -1742,6 +1742,11 @@ class MainViewModel(
         container.repository.saveSharedContent(draft).alreadyKept
     }
 
+    suspend fun classifyInboxAsBookReview(id: Long, bookSyncId: String): Result<Unit> = runCatching {
+        container.repository.classifyInboxAsBookReview(id, bookSyncId)
+        Unit
+    }
+
     suspend fun classifyInboxItem(id: Long, destination: ContentType): Result<Unit> = runCatching {
         container.repository.classifyInboxItem(id, destination)
         Unit

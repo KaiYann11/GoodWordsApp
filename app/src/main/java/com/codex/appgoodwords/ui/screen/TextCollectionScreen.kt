@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.codex.appgoodwords.data.BookEntity
 import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
@@ -253,8 +255,15 @@ fun ClassifyInboxDialog(
     item: ContentItemEntity,
     saving: Boolean,
     onSelect: (ContentType) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    books: List<BookEntity> = emptyList(),
+    onBookReview: ((String) -> Unit)? = null
 ) {
+    var choosingBook by rememberSaveable(item.syncId) { mutableStateOf(false) }
+    if (choosingBook && onBookReview != null) {
+        InboxBookReviewDialog(books, saving, onBookReview, { choosingBook = false })
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text("어디로 옮길까요?") },
@@ -272,6 +281,10 @@ fun ClassifyInboxDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(label) }
                 }
+                if (onBookReview != null) TextButton(
+                    onClick = { choosingBook = true }, enabled = !saving,
+                    modifier = Modifier.fillMaxWidth().testTag("inbox_to_review")
+                ) { Text("독후감에 추가") }
                 if (saving) Text("옮기는 중…")
             }
         },
@@ -279,5 +292,51 @@ fun ClassifyInboxDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving) { Text("취소") }
         }
+    )
+}
+
+
+/** 책은 syncId로 선택하고, 마지막 확인 전까지 원문은 바꾸지 않습니다. */
+@Composable
+internal fun InboxBookReviewDialog(
+    books: List<BookEntity>,
+    saving: Boolean,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val book = books.firstOrNull { it.syncId == selected }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("독후감에 추가") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("기존 독후감 끝에 글을 추가합니다. 원문과 첨부·덧메모는 책에 연결된 메모로 보관합니다.")
+                if (books.isEmpty()) Text("먼저 독서에서 책을 추가해 주세요.")
+                else {
+                    OutlinedTextField(query, { query = it }, enabled = !saving,
+                        label = { Text("책 제목·저자 검색") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    val matches = books.filter { query.isBlank() || it.title.contains(query, true) || it.author.contains(query, true) }
+                    if (matches.isEmpty()) Text("일치하는 책이 없습니다.")
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                        items(matches, key = { it.syncId }) { candidate ->
+                            TextButton(onClick = { selected = candidate.syncId }, enabled = !saving,
+                                modifier = Modifier.fillMaxWidth().testTag("inbox_review_book_${candidate.syncId}")) {
+                                Text((if (selected == candidate.syncId) "✓ " else "") + candidate.title +
+                                    candidate.author.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                            }
+                        }
+                    }
+                    if (book != null) Text("선택한 책: ${book.title}")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { book?.let { onSave(it.syncId) } }, enabled = !saving && book != null,
+                modifier = Modifier.testTag("inbox_review_save")) { Text(if (saving) "추가하는 중…" else "추가") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("취소") } }
     )
 }
