@@ -33,7 +33,8 @@
     (윈도우의 Downloads로 갑니다). 맥으로 돌려받을 파일은 맥의 Downloads를 읽을 수 없으니 일회용 받는 곳(토큰을 보는 PUT
     서버를 127.0.0.1에 띄우고 `tailscale serve --bg --https=8444`)으로 받고, 끝나면 내립니다.
   - PowerShell에서 Gradle은 `Start-Process cmd.exe … -PassThru` + `WaitForExit`로 부릅니다. 감싸 부르면 데몬이 출력 관을
-    물고 있어 끝나지 않습니다.
+    물고 있어 끝나지 않습니다. ADB 첫 실행의 daemon 시작 안내는 PowerShell 5.1의 `ErrorActionPreference=Stop`에서 오류로 처리될 수 있습니다.
+    에뮬레이터 대기 전에 ADB를 시작하고, 준비 확인은 종료 코드와 `sys.boot_completed` 값으로 판단합니다.
 - **GitHub 쓰기(푸시·PR·머지)는 윈도우 저장소** `C:/coding/ChatGPT/AppGoodWords`의 `gh api`로 합니다. 맥의 `gh`는
   로그인되어 있지 않고, 맥은 `git fetch`(읽기)만 됩니다.
 
