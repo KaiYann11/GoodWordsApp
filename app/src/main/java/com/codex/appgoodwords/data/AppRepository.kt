@@ -444,6 +444,22 @@ class AppRepository(
         contentItemDao.insert(item.copy(type = type, updatedAt = maxOf(System.currentTimeMillis(), item.updatedAt + 1)))
     }
 
+    /** 독후감 추가와 원문 분류를 함께 저장합니다. 재시도해도 같은 글을 두 번 붙이지 않습니다. */
+    suspend fun classifyInboxAsBookReview(id: Long, bookSyncId: String) = database.withTransaction {
+        val item = contentItemDao.getById(id) ?: error("정리할 글을 찾을 수 없습니다.")
+        check(item.type == ContentType.INBOX) { "이미 정리한 글입니다." }
+        val dao = bookDao ?: error("책을 찾을 수 없습니다.")
+        val book = dao.getBySyncId(bookSyncId) ?: error("책을 찾을 수 없습니다. 다시 선택해 주세요.")
+        val page = if (item.bookSyncId == book.syncId) item.bookPage else 0
+        val entry = BookNotes.entry(LocalDate.now(), page, item.body.ifBlank { item.title })
+            ?: error("독후감에 넣을 글이 없습니다.")
+        val now = maxOf(System.currentTimeMillis(), book.updatedAt + 1, item.updatedAt + 1)
+        dao.insert(book.copy(review = BookNotes.append(book.review, entry), updatedAt = now))
+        // 독후감은 텍스트만 담으므로 첨부·덧메모·주소는 원문 메모에 보관합니다.
+        contentItemDao.insert(item.copy(type = ContentType.MEMO, updatedAt = now))
+        linkRecords(RecordRef.of(item), RecordRef.of(book), now)
+    }
+
     /** AI 답을 붙이고 개념으로 옮기는 두 저장을 한꺼번에 끝냅니다. */
     /**
      * AI 설명을 원문 옆에 붙이고 개념으로 옮깁니다.

@@ -105,6 +105,11 @@ open class AiSortActivity : FragmentActivity() {
                                 onLater = { later(id, state, item.body.ifBlank { item.title }) },
                                 onDiscard = { model.run { container.aiSort.discard(id); closeWith("원문을 임시저장소에 그대로 두었습니다") } },
                                 onRetry = { model.run { container.aiSort.start(id, retry = true) } },
+                                onBookReview = { bookSyncId -> model.run {
+                                    container.repository.classifyInboxAsBookReview(item.id, bookSyncId)
+                                    container.aiSort.discard(id)
+                                    closeWith("독후감에 추가했습니다. 원문은 메모에 보관했습니다.")
+                                } },
                                 onClassify = { kind -> model.run {
                                     container.repository.classifyInboxItem(item.id, kind)
                                     container.aiSort.discard(id)

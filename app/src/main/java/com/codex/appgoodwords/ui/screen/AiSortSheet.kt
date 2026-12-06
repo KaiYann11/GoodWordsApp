@@ -38,10 +38,12 @@ fun AiSortReview(
     onLater: () -> Unit,
     onDiscard: () -> Unit,
     onRetry: () -> Unit,
-    onClassify: (ContentType) -> Unit
+    onClassify: (ContentType) -> Unit,
+    onBookReview: ((String) -> Unit)? = null
 ) {
     var editing by rememberSaveable(state.requestId) { mutableStateOf<Int?>(null) }
     var classifying by rememberSaveable { mutableStateOf(false) }
+    var choosingReviewBook by rememberSaveable { mutableStateOf(false) }
     val plan = AiSort.plan(state.proposals, state.keepOriginal)
     val saving = busy || state.status == AiSortStatus.APPLYING
     // 제안이 길어도 담기·나중에가 늘 보이도록 아래 단추는 굴리는 칸 밖에 둡니다. 휴대폰에서 끝까지 굴려야 담을 수 있으면
@@ -144,7 +146,14 @@ fun AiSortReview(
     if (classifying) AlertDialog(onDismissRequest = { classifying = false }, title = { Text("직접 분류") },
         text = { Column { listOf(ContentType.MEMO, ContentType.QUOTE, ContentType.IDEA).forEach { kind ->
             TextButton({ classifying = false; onClassify(kind) }) { Text(kind.label) }
-        } } }, confirmButton = { TextButton({ classifying = false }) { Text("닫기") } })
+        }
+            if (onBookReview != null) TextButton({ classifying = false; choosingReviewBook = true }, enabled = !saving) {
+                Text("독후감에 추가")
+            }
+        } }, confirmButton = { TextButton({ classifying = false }) { Text("닫기") } })
+    if (choosingReviewBook && onBookReview != null) {
+        InboxBookReviewDialog(books, saving, onBookReview, { choosingReviewBook = false })
+    }
 }
 
 /**

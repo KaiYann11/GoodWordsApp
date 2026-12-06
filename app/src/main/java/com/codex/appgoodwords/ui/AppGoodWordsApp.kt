@@ -1041,6 +1041,17 @@ fun AppGoodWordsApp(
             ClassifyInboxDialog(
                 item = item,
                 saving = classifyingItem,
+                books = books,
+                onBookReview = { bookSyncId ->
+                    classifyingItem = true
+                    coroutineScope.launch {
+                        val result = viewModel.classifyInboxAsBookReview(item.id, bookSyncId)
+                        classifyingItem = false
+                        if (result.isSuccess) classifyingItemId = null
+                        snackbarHostState.showSnackbar(if (result.isSuccess) "독후감에 추가했습니다. 원문은 메모에 보관했습니다."
+                            else result.exceptionOrNull()?.message ?: "추가하지 못했습니다.")
+                    }
+                },
                 onDismiss = { classifyingItemId = null },
                 onSelect = { target ->
                     classifyingItem = true
