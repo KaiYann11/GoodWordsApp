@@ -14,6 +14,7 @@ import androidx.compose.ui.window.DialogProperties
 /** 게시할 때 사용자에게 보일 변경 내용을 여기에 추가합니다. 서버 연결 없이도 읽을 수 있습니다. */
 internal data class ReleaseNote(val version: String, val code: Int, val changes: List<String>)
 internal val releaseNotes = listOf(
+    ReleaseNote("1.33.7", 54, listOf("오늘의 한마디가 보관한 글귀나 이전 AI 발언을 오늘 읽은 독서로 오인하지 않도록 독서 기록의 근거를 구분했습니다.")),
     ReleaseNote("1.33.6", 53, listOf("설정의 앱 업데이트에서 버전별 업데이트 이력을 볼 수 있습니다.", "현재 설치 버전을 표시하며, 인터넷 연결 없이도 업데이트 노트를 읽을 수 있습니다.")),
     ReleaseNote("1.33.5", 52, listOf("보관함과 행복 상세에서 연결된 기록을 관계도로 볼 수 있습니다.", "직접 연결과 이름 언급을 구분하고, 주변 기록으로 이동하거나 원문을 열 수 있습니다.")),
     ReleaseNote("1.33.4", 51, listOf("아이디어에서 읽음 버튼·배지·필터를 제거했습니다. 아이디어는 최신 기록부터 보여 줍니다.")),
