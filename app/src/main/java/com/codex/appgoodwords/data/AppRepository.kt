@@ -625,7 +625,7 @@ class AppRepository(
         trigger: ExposureTrigger
     ): Boolean {
         val item = contentItemDao.getById(contentItemId) ?: return false
-        if (item.type.isPersonalRecord) return false
+        if (!item.type.isReadingContent) return false
         val (start, end) = todayRange()
         val existingCount = exposureEventDao.countEventsForRange(
             contentItemId = contentItemId,

@@ -1679,13 +1679,14 @@ fun AppGoodWordsApp(
                                     categories = categories,
                                     confirmedTodayIds = confirmedTodayIds,
                                     showTypeFilter = false,
+                                    readingEnabled = false,
                                     header = {
                                         IdeaCaptureField(onCapture = { title -> captureIdea(title) })
                                     },
                                     onToggleFavorite = { item ->
                                         viewModel.toggleFavorite(item.id, !item.isFavorite)
                                     },
-                                    onConfirmItem = { item -> toggleConfirmed(item, showMessage = false) },
+                                    onConfirmItem = {},
                                     onOpenItem = { item -> openItemDetail(AppTab.LIBRARY, item.id) },
                                     onAddContent = { openFreshAddForm() },
                                     onResetTodayConfirmed = { }

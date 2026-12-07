@@ -142,6 +142,8 @@ fun LibraryScreen(
      * 아이디어 탭처럼 한 종류만 담기는 자리에서는 고르개가 늘 같은 답만 냅니다.
      */
     showTypeFilter: Boolean = true,
+    /** 아이디어처럼 읽음으로 관리하지 않는 목록은 읽음 UI와 필터를 사용하지 않습니다. */
+    readingEnabled: Boolean = true,
     /** 목록 맨 위에 둘 것. 아이디어 탭의 한 줄 담기 칸이 여기로 옵니다. */
     header: (@Composable () -> Unit)? = null
 ) {
@@ -151,7 +153,7 @@ fun LibraryScreen(
     // 여는 순간에는 오늘 읽을 것부터 보입니다. 읽는 자리가 여기로 왔으므로, 이미 넘긴 것을
     // 지나쳐 가며 읽을 것을 찾게 두지 않습니다. 한 번 바꾸면 그 고른 값이 유지됩니다.
     var selectedReadFilter by rememberSaveable { mutableStateOf(ReadFilter.UNREAD.name) }
-    var sortMode by rememberSaveable { mutableStateOf(RankSort.SHUFFLED.name) }
+    var sortMode by rememberSaveable { mutableStateOf(if (readingEnabled) RankSort.SHUFFLED.name else RankSort.NEWEST.name) }
     // 즐겨찾기는 유형과 별개 축이라 "즐겨찾기 + 글귀"처럼 겹쳐 쓸 수 있게 별도 토글로 둔다.
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -160,7 +162,10 @@ fun LibraryScreen(
     val contentLabel = if (showTypeFilter) "글귀" else "아이디어"
 
     val activeFilter = ContentFilter.valueOf(selectedFilter)
-    val activeReadFilter = ReadFilter.valueOf(selectedReadFilter)
+    val activeReadFilter = if (readingEnabled) ReadFilter.valueOf(selectedReadFilter) else ReadFilter.ALL
+    val activeSort = RankSort.valueOf(sortMode).let {
+        if (!readingEnabled && it in listOf(RankSort.MOST_VIEWED, RankSort.LEAST_VIEWED)) RankSort.NEWEST else it
+    }
     val activeFilterCount = listOf(
         activeFilter != ContentFilter.ALL,
         selectedCategory.isNotBlank(),
@@ -182,7 +187,7 @@ fun LibraryScreen(
     val unreadCount = baseItems.size - readCount
     val filteredItems = baseItems.filter { activeReadFilter.matches(it.id in confirmedTodayIds) }
 
-    val sortedItems = when (RankSort.valueOf(sortMode)) {
+    val sortedItems = when (activeSort) {
         RankSort.SHUFFLED -> ContentShuffle.ordered(filteredItems, shuffleSeed)
         RankSort.NEWEST -> filteredItems.sortedByDescending { it.createdAt }
         RankSort.MOST_VIEWED -> filteredItems.sortedWith(
@@ -242,7 +247,7 @@ fun LibraryScreen(
                 )
             }
 
-            item {
+            if (readingEnabled) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(ReadFilter.entries) { filter ->
                         CountFilterPill(
@@ -296,7 +301,7 @@ fun LibraryScreen(
                             type = activeFilter,
                             category = selectedCategory,
                             favoritesOnly = favoritesOnly,
-                            sort = RankSort.valueOf(sortMode)
+                            sort = activeSort
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -366,7 +371,7 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(RankSort.entries) { rankSort ->
+                    items(RankSort.entries.filter { readingEnabled || it !in listOf(RankSort.MOST_VIEWED, RankSort.LEAST_VIEWED) }) { rankSort ->
                         FilterChip(
                             selected = sortMode == rankSort.name,
                             onClick = { sortMode = rankSort.name },
@@ -405,7 +410,7 @@ fun LibraryScreen(
                         text = "${sortedItems.size}건",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    TextButton(
+                    if (readingEnabled) TextButton(
                         onClick = onResetTodayConfirmed,
                         enabled = confirmedTodayIds.isNotEmpty()
                     ) {
@@ -446,7 +451,10 @@ fun LibraryScreen(
                 }
             } else {
                 items(sortedItems, key = { it.id }) { item ->
-                    QuoteSwipeCard(
+                    if (!readingEnabled || !item.type.isReadingContent) ContentItemCard(
+                        item = item, confirmedToday = false, onToggleFavorite = onToggleFavorite,
+                        onConfirmItem = {}, onOpenItem = onOpenItem, showTypeChip = showTypeFilter
+                    ) else QuoteSwipeCard(
                         item = item,
                         confirmedToday = item.id in confirmedTodayIds,
                         // 전체 보기에서는 민 카드가 목록에 그대로 남습니다.

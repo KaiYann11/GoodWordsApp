@@ -75,7 +75,7 @@ fun ContentItemCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
+            if (item.type.isReadingContent) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.primaryContainer)
@@ -142,7 +142,7 @@ fun ContentItemCard(
                     )
                 }
 
-                Row(
+                if (item.type.isReadingContent) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -181,7 +181,7 @@ fun ContentItemCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    if (item.type.isReadingContent) TextButton(
                         onClick = {
                             // 읽었다는 기록이 남는 일입니다. 취소는 고치는 일이라 가볍게 둡니다.
                             if (confirmedToday) haptics.tap() else haptics.commit()
