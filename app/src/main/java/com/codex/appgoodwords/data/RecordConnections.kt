@@ -131,6 +131,9 @@ class RecordIndex(
         records.values.forEach { record -> byLocalId[record.ref.kind to record.id] = record.ref }
     }
 
+    /** 관계도에서 시작 기록을 고릅니다. 잠긴 일기의 제목은 생성 단계에서 이미 가렸습니다. */
+    fun allRecords(): List<LinkedRecord> = records.values.sortedByDescending { it.time }
+
     /** 이 기기에 있는 기록이면 그 줄, 지웠거나 아직 오지 않았으면 null. */
     fun resolve(ref: RecordRef): LinkedRecord? = records[ref]
 

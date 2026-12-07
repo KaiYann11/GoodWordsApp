@@ -19,6 +19,16 @@ class RecordConnectionsTest {
     private val routine = RoutineEntity(id = 4, syncId = "routine-1", title = "저녁 산책")
 
     @Test
+    fun graphPickerUsesMaskedTitlesAndKeepsStableReferences() {
+        val index = RecordIndex(items = listOf(moment), diaries = listOf(diary.copy(title = "private title")), diaryLocked = true)
+        val records = index.allRecords()
+        assertEquals(2, records.size)
+        assertEquals("잠긴 일기", records.single { it.ref == RecordRef.of(diary) }.title)
+        assertTrue(records.none { it.title.contains("private title") || it.snippet.isNotBlank() })
+        assertEquals(moment.id, index.resolve(RecordRef.of(moment))!!.id)
+    }
+
+    @Test
     fun aMomentShowsWhatItLinksAndTheNamesInItsText() {
         val index = RecordIndex(items = listOf(sunset, moment), books = listOf(book), diaries = listOf(diary), routines = listOf(routine))
         val links = listOf(link("a", RecordRef.of(moment), RecordRef.of(sunset)))

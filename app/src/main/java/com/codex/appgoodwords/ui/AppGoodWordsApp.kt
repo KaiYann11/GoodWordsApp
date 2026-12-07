@@ -65,6 +65,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -120,6 +121,7 @@ import com.codex.appgoodwords.data.LinkedRecord
 import com.codex.appgoodwords.data.RecordIndex
 import com.codex.appgoodwords.data.RecordKind
 import com.codex.appgoodwords.data.RecordRef
+import com.codex.appgoodwords.ui.screen.RecordGraphDialog
 import com.codex.appgoodwords.ui.screen.HappyDetailScreen
 import com.codex.appgoodwords.ui.screen.HappyMomentList
 import com.codex.appgoodwords.ui.screen.LikeList
@@ -410,6 +412,9 @@ fun AppGoodWordsApp(
 
     var navStack by rememberSaveable { mutableStateOf(listOf(tabRoute(AppTab.HOME))) }
     var addFormVersion by rememberSaveable { mutableIntStateOf(0) }
+    var graphVisible by rememberSaveable { mutableStateOf(false) }
+    var graphKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var graphSyncId by rememberSaveable { mutableStateOf<String?>(null) }
     var classifyingItemId by rememberSaveable { mutableStateOf<Long?>(null) }
     var classifyingItem by remember { mutableStateOf(false) }
     var askingConceptId by remember { mutableStateOf<Long?>(null) }
@@ -1037,6 +1042,13 @@ fun AppGoodWordsApp(
             )
         }
 
+        if (graphVisible) RecordGraphDialog(
+            index = recordIndex, links = recordLinks,
+            initial = graphSyncId?.let { id -> graphKind?.let { RecordRef(it, id) } },
+            onOpen = { record -> graphVisible = false; openLinked(record) },
+            onDismiss = { graphVisible = false }
+        )
+
         allItems.firstOrNull { it.id == classifyingItemId && it.type == ContentType.INBOX }?.let { item ->
             ClassifyInboxDialog(
                 item = item,
@@ -1128,6 +1140,13 @@ fun AppGoodWordsApp(
                         }
                     },
                     actions = {
+                        if (currentTab == AppTab.LIBRARY && destination.editingItemId == null) {
+                            TextButton(onClick = {
+                                graphKind = selectedItem?.let { RecordRef.of(it).kind }
+                                graphSyncId = selectedItem?.syncId
+                                graphVisible = true
+                            }) { Text("관계도") }
+                        }
                         // 대화 화면은 메신저처럼 말만 둡니다. 검색·설정은 나와서 엽니다.
                         val talking = currentTab == AppTab.COACH_TALK
                         // 검색은 특정 탭에 매이지 않습니다. 다섯 기능을 한 번에 찾기 때문입니다.
@@ -2075,6 +2094,9 @@ fun AppGoodWordsApp(
                                     },
                                     onCreateLike = { name -> viewModel.saveLike(0L, name, "", "", emptyList()) },
                                     onDelete = { viewModel.deleteContent(item.id).onSuccess { popRoute() } },
+                                    onOpenGraph = {
+                                        graphKind = ref.kind; graphSyncId = ref.syncId; graphVisible = true
+                                    },
                                     onOpenLinked = { record -> openLinked(record) },
                                     onOpenMoment = { id -> pushRoute(happyRoute(id)) },
                                     onLink = { other -> viewModel.linkRecords(ref, other) },

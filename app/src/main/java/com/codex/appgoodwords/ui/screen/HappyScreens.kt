@@ -378,7 +378,8 @@ fun HappyDetailScreen(
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     serverUrl: String = "",
-    apiKey: String = ""
+    apiKey: String = "",
+    onOpenGraph: (() -> Unit)? = null
 ) {
     val isMoment = item.type == ContentType.HAPPY_MOMENT
     val self = remember(item.syncId) { RecordRef.of(item) }
@@ -512,6 +513,7 @@ fun HappyDetailScreen(
         }
 
         item(key = "connections") {
+            onOpenGraph?.let { open -> TextButton(onClick = open) { Text("관계도로 보기") } }
             ConnectionsSection(
                 connections = connections,
                 onLink = { linking = true },
