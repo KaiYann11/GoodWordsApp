@@ -84,6 +84,11 @@ const personalContentTypes = new Set([
   "INBOX", "MEMO", "NOT_TO_DO", "CONCEPT", "PRINCIPLE", "VISION", "GOAL", "ROLE_MODEL", "HAPPY_MOMENT", "LIKE",
 ]);
 /**
+ * 읽음으로 세는 종류(앱 `ContentType.readingTypes`와 같아야 한다). 아이디어는 1.33.4부터 읽음을 세지 않는다(사용자가 정함,
+ * 2026-12-07 — 아이디어 목록에서 읽음 기능 제거). 지난 읽음 기록은 지우지 않는다.
+ */
+const readingContentTypes = new Set(["QUOTE", "LINK", "VIDEO"]);
+/**
  * 이을 수 있는 기록의 종류(앱 `RecordKind`와 같아야 한다). 이름은 삭제 표식의 종류 이름과 같다.
  * 모르는 종류의 줄은 버린다.
  */
@@ -358,6 +363,10 @@ async function route(request, response) {
     await routeMemoMember(method, parts, response);
     return;
   }
+  if (parts[0] === "api" && parts[1] === "routine-checks" && parts[2]) {
+    await routeCheckMember(method, parts, response);
+    return;
+  }
   if (parts[0] === "api" && parts[1] === "content-memos" && parts[2]) {
     await routeContentMemoMember(method, parts, response);
     return;
@@ -433,6 +442,12 @@ async function routeContentMember(method, parts, request, response) {
       return extractRoutineFromContent(db, item, payload);
     });
     sendJson(response, 201, routine);
+    return;
+  }
+  if (method === "POST" && action === "book-review") {
+    const payload = await readJson(request);
+    const result = await withDb((db) => classifyInboxAsBookReview(db, itemId, payload));
+    sendJson(response, 200, result);
     return;
   }
   if (method === "POST" && action === "memos") {
@@ -1241,18 +1256,21 @@ async function routeRoutineMember(method, parts, request, response) {
     return;
   }
   if (method === "POST" && action === "check") {
+    // 지난날도 적을 수 있습니다(웹 요일 줄, 앱 1.24.1과 같게). 날을 안 보내면 오늘입니다 — 옛 웹이 그렇게 부릅니다.
+    const payload = await readJson(request, true);
     const result = await withDb((db) => {
       const routine = requireRoutine(db, routineId);
+      const { date, checkedAt } = routineDayTime(payload.date);
       const check = saveRoutineCheck(db, {
         routineId: routine.id,
         routineTitle: routine.title,
-        checkedAt: nowMs(),
+        checkedAt,
       });
       const [start, end] = todayRange();
       const todayCount = db.routineChecks.filter(
         (candidate) => candidate.routineId === routineId && candidate.checkedAt >= start && candidate.checkedAt <= end,
       ).length;
-      return { check, todayCount };
+      return { check, todayCount, date, dayCount: routineChecksOn(db, routineId, date).length };
     });
     sendJson(response, 201, result);
     return;
@@ -1283,15 +1301,18 @@ async function routeRoutineMember(method, parts, request, response) {
     const payload = await readJson(request);
     const memo = await withDb((db) => {
       const routine = requireRoutine(db, routineId);
+      // 날을 보내면 메모와 체크를 그날로 적습니다(앱 루틴 탭의 지난날 메모와 같게).
+      const { checkedAt } = routineDayTime(payload.date);
       const savedMemo = saveRoutineMemo(db, {
         ...payload,
         routineId: routine.id,
         routineTitle: routine.title,
+        createdAt: checkedAt,
       });
       saveRoutineCheck(db, {
         routineId: routine.id,
         routineTitle: routine.title,
-        checkedAt: nowMs(),
+        checkedAt,
       });
       return savedMemo;
     });
@@ -1308,6 +1329,20 @@ async function routeMemoMember(method, parts, response) {
     return;
   }
   const result = await withDb((db) => deleteWithTombstone(db, db.routineMemos, [memoId], "ROUTINE_MEMO"));
+  sendJson(response, 200, { deleted: result.deleted });
+}
+
+/**
+ * 체크 한 번을 거둡니다(웹 요일 줄의 −1 — 앱은 스낵바의 되돌리기 `undoRoutineCheck`). 체크는 합집합으로 합치므로 표식을 남겨야
+ * 이미 기기에 내려간 사본이 다시 올라와 되살리지 않습니다.
+ */
+async function routeCheckMember(method, parts, response) {
+  const checkId = Number(parts[2]);
+  if (method !== "DELETE") {
+    sendJson(response, 405, { error: "지원하지 않는 메서드입니다." });
+    return;
+  }
+  const result = await withDb((db) => deleteWithTombstone(db, db.routineChecks, [checkId], "ROUTINE_CHECK"));
   sendJson(response, 200, { deleted: result.deleted });
 }
 
@@ -2643,6 +2678,61 @@ function extractQuoteFromBook(db, bookId, payload) {
   return quote;
 }
 
+/**
+ * 임시저장소 글을 책의 독후감 끝에 붙입니다(앱 1.33.3 `AppRepository.classifyInboxAsBookReview`와 같게 — 사용자가 정함,
+ * 2026-12-06). 독후감에는 `12월 7일 · 120쪽` 머리 줄과 글이 붙고, 원문은 같은 syncId의 메모가 되어 첨부·덧메모·주소를
+ * 지키며, 원문과 책을 잇는 줄을 남깁니다. 진도는 바꾸지 않습니다. 이미 정리한 글(임시저장소가 아님)은 거절해 두 번 눌러도
+ * 독후감에 두 번 붙지 않습니다. 셋은 한 `withDb` 안이라 함께 저장되거나 함께 버려집니다.
+ */
+function classifyInboxAsBookReview(db, itemId, payload) {
+  const item = requireItem(db, itemId);
+  if (item.type !== "INBOX") throw new HttpError(409, "이미 정리한 글입니다.");
+  const bookSyncId = text(payload?.bookSyncId);
+  const bookId = positiveInt(payload?.bookId);
+  const book = db.books.find((candidate) => (bookSyncId ? candidate.syncId === bookSyncId : candidate.id === bookId));
+  if (!book) throw new HttpError(404, "책을 찾을 수 없습니다. 다시 선택해 주세요.");
+  const page = item.bookSyncId && item.bookSyncId === book.syncId ? positiveInt(item.bookPage) : 0;
+  const entry = bookReviewEntry(todayDate(), page, text(item.body) ? item.body : item.title);
+  if (!entry) throw new HttpError(400, "독후감에 넣을 글이 없습니다.");
+  const review = String(book.review || "").trim() ? `${String(book.review).trimEnd()}\n\n${entry}` : entry;
+  const savedBook = saveBook(db, { review }, book.id);
+  const memo = saveContent(db, { type: "MEMO" }, item.id);
+  linkRecordsOnce(db, { kind: "CONTENT_ITEM", syncId: memo.syncId }, { kind: "BOOK", syncId: savedBook.syncId });
+  return { item: memo, book: savedBook };
+}
+
+/** 앱 `BookNotes.entry` — 머리 줄 `12월 7일 · 120쪽`(쪽을 모르면 빼고) 아래 글. 글이 비면 null. */
+function bookReviewEntry(isoDate, page, value) {
+  const body = String(value || "").trim().split("\n").map((line) => line.trimEnd()).join("\n");
+  if (!body) return null;
+  const [, month, day] = isoDate.split("-").map(Number);
+  return `${month}월 ${day}일${page > 0 ? ` · ${page}쪽` : ""}\n${body}`;
+}
+
+/** 두 기록을 잇는 줄. 어느 쪽에서 이었든 이미 있으면 새로 만들지 않습니다(앱 `AppRepository.linkRecords`와 같게). */
+function linkRecordsOnce(db, a, b) {
+  if (!Array.isArray(db.recordLinks)) db.recordLinks = [];
+  const exists = db.recordLinks.some(
+    (link) =>
+      (link.fromKind === a.kind && link.fromSyncId === a.syncId && link.toKind === b.kind && link.toSyncId === b.syncId) ||
+      (link.fromKind === b.kind && link.fromSyncId === b.syncId && link.toKind === a.kind && link.toSyncId === a.syncId),
+  );
+  if (exists) return null;
+  const now = nowMs();
+  const link = normalizeRecordLink({
+    id: nextId(db.recordLinks),
+    syncId: randomUUID(),
+    fromKind: a.kind,
+    fromSyncId: a.syncId,
+    toKind: b.kind,
+    toSyncId: b.syncId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (link) db.recordLinks.push(link);
+  return link;
+}
+
 /** 최근 날짜가 위로. 같은 날이면 나중에 쓴 것이 위로 옵니다. */
 function sortDiaries(diaries) {
   return [...diaries].sort(
@@ -2655,6 +2745,36 @@ function sortTodos(todos) {
   return [...todos].sort(
     (a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || Number(a.createdAt || 0) - Number(b.createdAt || 0),
   );
+}
+
+/**
+ * 루틴을 적을 날과 시각. 날을 안 보내거나 오늘이면 지금입니다. 지난날이면 그날의 지금 시각을 빌립니다 — 실제로 몇 시에
+ * 했는지는 알 수 없고, 두 번 눌러도 서로 다른 시각이 되며 날짜는 그날을 벗어나지 않습니다(앱 `RoutineDays.checkTime`과 같게).
+ * 오늘 뒤 날은 아직 오지 않은 날이라 받지 않습니다(앱 요일 줄도 막습니다).
+ */
+function routineDayTime(value) {
+  const today = todayDate();
+  const date = text(value);
+  if (!date || date === today) return { date: today, checkedAt: nowMs() };
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const day = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+  if (!day || isoOf(day) !== date) throw new HttpError(400, "날짜는 yyyy-MM-dd 꼴이어야 합니다.");
+  if (date > today) throw new HttpError(400, "오늘 뒤 날에는 적을 수 없습니다.");
+  const now = new Date();
+  const start = day.getTime();
+  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() - 1;
+  const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+  return { date, checkedAt: Math.min(end, Math.max(start, at.getTime())) };
+}
+
+/** 지역 시각 기준 `yyyy-MM-dd`. */
+function isoOf(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** 그날 그 루틴의 체크. */
+function routineChecksOn(db, routineId, date) {
+  return db.routineChecks.filter((check) => check.routineId === routineId && isoOf(new Date(check.checkedAt)) === date);
 }
 
 function saveRoutineCheck(db, payload) {
@@ -2758,7 +2878,7 @@ function recordContentEvent(db, itemId, eventType, trigger, incrementRead) {
 }
 
 function markConfirmedOnce(db, itemId, trigger) {
-  if (personalContentTypes.has(db.items.find(item => item.id === itemId)?.type)) return false;
+  if (!readingContentTypes.has(db.items.find(item => item.id === itemId)?.type)) return false;
   const [start, end] = todayRange();
   const exists = db.exposureEvents.some(
     (event) =>
@@ -2773,7 +2893,7 @@ function markConfirmedOnce(db, itemId, trigger) {
 }
 
 function toggleConfirmed(db, itemId, trigger) {
-  if (personalContentTypes.has(db.items.find(item => item.id === itemId)?.type)) return false;
+  if (!readingContentTypes.has(db.items.find(item => item.id === itemId)?.type)) return false;
   const [start, end] = todayRange();
   const before = db.exposureEvents.length;
   db.exposureEvents = db.exposureEvents.filter(

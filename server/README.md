@@ -558,13 +558,15 @@ POST /api/content/{id}/toggle-confirm
 POST /api/content/{id}/favorite
 POST /api/content/{id}/memos
 POST /api/content/{id}/routines
+POST /api/content/{id}/book-review     {"bookSyncId": "…"} 또는 {"bookId": 3}
 DELETE /api/content-memos/{id}
 GET  /api/routines
 POST /api/routines
 PUT  /api/routines/{id}
-POST /api/routines/{id}/check
+POST /api/routines/{id}/check         {"date": "yyyy-MM-dd"} (선택)
 POST /api/routines/{id}/move
-POST /api/routines/{id}/memos
+POST /api/routines/{id}/memos         {"body": "…", "date": "yyyy-MM-dd"} (date 선택)
+DELETE /api/routine-checks/{id}
 GET  /api/diaries
 POST /api/diaries
 PUT  /api/diaries/{id}
@@ -585,6 +587,17 @@ POST /api/growth-feedback
 GET  /api/ai-models?provider=anthropic|openai|claude_cli|codex_cli|ollama
 POST /api/ai-models/resolve
 ```
+
+### 웹이 쓰는 것(2026-12-07)
+
+- **지난날 루틴** — `check`·`memos`에 `date`를 주면 그날의 지금 시각으로 적습니다(앱 `RoutineDays.checkTime`). 빼면 오늘,
+  오늘 뒤 날·틀린 날짜는 400입니다. `check`는 `todayCount`와 함께 `date`·`dayCount`(그날 회수)를 돌려줍니다.
+  `DELETE /api/routine-checks/{id}`는 체크 한 번을 거두고 삭제 표식을 남깁니다(체크는 합집합이라 표식 없이는 되살아납니다).
+- **임시저장소 → 독후감** — `POST /api/content/{id}/book-review`는 앱 `classifyInboxAsBookReview`와 같습니다: 독후감 끝에
+  `12월 7일 · 77쪽` 머리 줄(쪽은 그 책에서 뽑아 둔 글일 때만)과 글을 붙이고, 글은 같은 syncId의 메모가 되며, 글과 책을 잇는 줄
+  하나를 남깁니다. 진도는 그대로. 임시저장소가 아니면 409, 책이 없으면 404.
+- **읽음** — `confirm`·`toggle-confirm`은 글귀·링크·영상만 셉니다(`readingContentTypes` = 앱 `readingTypes`). 아이디어는 1.33.4부터
+  세지 않습니다. 지난 기록은 그대로 둡니다.
 
 ### 루틴에는 하루에 밟는 차례가 있습니다
 

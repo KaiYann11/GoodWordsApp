@@ -485,3 +485,48 @@ button.ghost {
   background: #f1f5f9;
   border-radius: 10px;
 }
+
+/* 루틴 요일 줄 — 오늘을 가운데 둔 이레(앱 RoutineDays). */
+.dayRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.dayPill { display: grid; justify-items: center; gap: 0; min-width: 44px; padding: 6px 8px; border-radius: 14px; line-height: 1.15; }
+.dayPill span { font-size: 12px; color: var(--muted); }
+.dayPill strong { font-size: 16px; }
+.dayPill.today { border-color: var(--primary); }
+.dayPill.future { opacity: 0.6; }
+.dayPill.selected { background: var(--primary); border-color: var(--primary); color: #fff; opacity: 1; }
+.dayPill.selected span { color: rgba(255, 255, 255, 0.85); }
+.dayPill.all { min-height: 44px; }
+.chip.done { background: #e3f1e8; color: var(--ok); }
+.weekdayPicker { border: 0; padding: 0; margin: 0; }
+.weekdayPicker legend { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.dayToggle { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.dayToggle input { margin: 0; }
+
+/* 보관함·독서의 고르기 상자, 후보 칩, 연결 글귀 */
+.pickBox { margin-top: 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface-alt); display: grid; gap: 8px; }
+.candidateRow { margin: 0 0 8px; }
+button.chip.candidate { cursor: pointer; text-align: left; white-space: normal; }
+button.chip.candidate.done { opacity: 0.75; }
+.linkButton { border: 0; background: none; padding: 4px 0; color: #315fad; font-weight: 600; cursor: pointer; }
+.quoteList { margin-top: 8px; }
+
+/* 홈의 어제와 오늘 — 앱 1.27.0의 띠와 두 칸. 앞선 칸에만 은은한 빛. */
+.compareStrip { margin-bottom: 16px; }
+.stripButton { width: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-start; text-align: left;
+  padding: 12px 16px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.stripButton .stripLabel { font-weight: 700; color: var(--primary); }
+.stripButton .muted { margin-left: auto; }
+.compareGrid { display: grid; gap: 12px; margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.compareCard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.compareCard.gained { border-color: rgba(31, 111, 120, 0.45); box-shadow: 0 0 0 3px rgba(31, 111, 120, 0.08), var(--shadow); }
+.compareCard header { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.compareCard h3 { margin: 0; font-size: 16px; }
+.compareColumns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.compareColumn strong { display: block; font-size: 18px; margin: 2px 0 4px; }
+.compareColumn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.compareColumn li { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.compareColumn p { margin: 0; }
+.dayTag { font-size: 12px; font-weight: 700; color: var(--muted); }
+.dayTag.today { color: var(--primary); }
+.chip.glow { background: #e0f0ee; color: var(--primary-strong); box-shadow: 0 0 10px rgba(31, 111, 120, 0.25); }
+.muted { color: var(--muted); }
