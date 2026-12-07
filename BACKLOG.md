@@ -7,6 +7,12 @@
 **버전·개수는 여기 적지 않습니다** — 적어 두면 반드시 어긋납니다. 지금 어디까지 왔는지는
 `git log --oneline`(게시 커밋)과 `app/build.gradle.kts`가 알려 줍니다.
 
+## 아이디어 읽음 제거 (2026-12-07, PR 대상)
+
+- `idea-no-read`: 아이디어 목록의 읽음 배지·버튼·스와이프·필터·초기화·횟수 정렬을 제거하고 기본 최신순으로 표시합니다. 기존 읽음 기록이 있어도 아이디어가 숨겨지지 않습니다.
+- `LibraryScreen.readingEnabled`를 아이디어 경로에서 끕니다. 공용 카드도 `isReadingContent`로 읽음 UI를 제한하고, 저장 처리도 같은 조건으로 아이디어 읽음을 거절합니다. 기존 기록은 삭제하지 않습니다.
+- Windows debug·androidTest·release 빌드 성공. 유닛 872개·서버 269개·에뮬레이터 12개(IdeaReadingTest 2, LibraryScreenTest 9, IdeaReadRecordTest 1) 통과, 실패·건너뜀 0. 사용자 요청은 PR 생성까지이며 배포는 요청하지 않았습니다.
+
 ## 임시저장소 → 독후감 (2026-12-06, 1.33.3 게시 대상)
 
 - `inbox-book-review`: 직접 분류에서 책을 골라 기존 독후감 끝에 추가합니다. 목록·상세·AI 정리 실패 후 직접 분류에서 공용 책 선택 창을 씁니다.
