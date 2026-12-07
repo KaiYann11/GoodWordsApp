@@ -1,0 +1,51 @@
+package com.codex.appgoodwords.ui.screen
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/** 게시할 때 사용자에게 보일 변경 내용을 여기에 추가합니다. 서버 연결 없이도 읽을 수 있습니다. */
+internal data class ReleaseNote(val version: String, val code: Int, val changes: List<String>)
+internal val releaseNotes = listOf(
+    ReleaseNote("1.33.5", 52, listOf("보관함과 행복 상세에서 연결된 기록을 관계도로 볼 수 있습니다.", "직접 연결과 이름 언급을 구분하고, 주변 기록으로 이동하거나 원문을 열 수 있습니다.")),
+    ReleaseNote("1.33.4", 51, listOf("아이디어에서 읽음 버튼·배지·필터를 제거했습니다. 아이디어는 최신 기록부터 보여 줍니다.")),
+    ReleaseNote("1.33.3", 50, listOf("임시저장소의 글을 직접 분류할 때 책을 골라 독후감에 추가할 수 있습니다.", "원문은 메모로 보존하고 책과 연결합니다.")),
+    ReleaseNote("1.33.2", 49, listOf("루틴과 글귀를 연달아 체크하면 되돌리기 안내가 마지막으로 누른 항목으로 즉시 바뀝니다.")),
+    ReleaseNote("1.33.1", 48, listOf("독후감을 쓸 때 키보드가 글 입력 영역을 가리던 문제를 수정했습니다.")),
+    ReleaseNote("1.33.0", 47, listOf("책에 연결된 글귀 목록을 보고 각 글귀를 열어 수정할 수 있습니다."))
+)
+
+@Composable
+internal fun UpdateHistoryDialog(currentVersionName: String, currentVersionCode: Int, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.safeDrawingPadding().padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("업데이트 이력", style = MaterialTheme.typography.headlineSmall)
+                    TextButton(onClick = onDismiss) { Text("닫기") }
+                }
+                Text("현재 설치 버전 $currentVersionName ($currentVersionCode)", style = MaterialTheme.typography.bodyMedium)
+                Text("1.33.0부터의 변경 내용을 제공합니다. 이 앱에 포함된 이력은 오프라인에서도 볼 수 있습니다.",
+                    modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall)
+                LazyColumn(Modifier.weight(1f).testTag("update_history_list"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(releaseNotes, key = { it.code }) { note ->
+                        Card(Modifier.fillMaxWidth().testTag("release_${note.code}")) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("${note.version} (${note.code})", style = MaterialTheme.typography.titleMedium)
+                                if (note.code == currentVersionCode) Text("현재 설치됨", color = MaterialTheme.colorScheme.primary)
+                                note.changes.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -12,7 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,8 @@ fun AppUpdateCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var historyVisible by rememberSaveable { mutableStateOf(false) }
+    if (historyVisible) UpdateHistoryDialog(currentVersionName, currentVersionCode) { historyVisible = false }
     Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -136,6 +139,9 @@ fun AppUpdateCard(
                 }
             }
 
+            TextButton(onClick = { historyVisible = true }, modifier = Modifier.testTag("update_history_open")) {
+                Text("업데이트 이력")
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (state) {
                     is AppUpdateState.Available -> {
