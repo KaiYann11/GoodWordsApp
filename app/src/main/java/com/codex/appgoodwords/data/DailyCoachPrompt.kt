@@ -60,7 +60,9 @@ data class DailyCoachDigest(
     /** 대화에 이미 실린 것은 빼고, 답하지 않은 날에도 앞선 짚음을 알려 줍니다. 지문에는 넣지 않습니다. */
     val givenTipLines: List<String> = emptyList(),
     /** 이번에 짚을 방식. 요청을 위한 지시이지 오늘 한 일이 아닙니다. */
-    val angleLine: String = ""
+    val angleLine: String = "",
+    /** 독서 근거의 유무. 활동이 아니므로 doneLines와 지문에는 넣지 않습니다. */
+    val readingEvidenceLine: String = ""
 ) {
     /** 오늘 한 것이 하나도 없으면 물어볼 거리가 없습니다. */
     val isEmpty: Boolean
@@ -189,7 +191,10 @@ object DailyCoachPrompt {
             talkLines = talkLines(talk, zoneId, includeDiaryBody, includeGoals),
             givenQuoteLines = givenQuoteLines(today, talk, zoneId, includeDiaryBody, includeGoals),
             givenTipLines = givenTipLines(today, talk, zoneId, includeDiaryBody, includeGoals),
-            angleLine = angleFor(today, askCount)
+            angleLine = angleFor(today, askCount),
+            readingEvidenceLine = if (dayDigest.score.booksRead > 0)
+                "오늘 날짜의 독서 기록이 있습니다. 책 이름은 [오늘 한 것]의 독서 항목에 나온 것만 근거로 삼습니다."
+            else "오늘 날짜의 독서 기록이 없습니다. 오늘 책을 읽었다고 단정할 근거가 없습니다."
         )
     }
 
@@ -324,6 +329,7 @@ object DailyCoachPrompt {
         appendLine("하루가 끝난 뒤의 총평이 아니라, 하루가 흘러가는 지금 건네는 한마디를 씁니다.")
         appendLine("규칙:")
         appendLine("- 기록에 있는 사실만 근거로 삼습니다. 없는 일을 지어내지 않습니다.")
+        readingEvidenceRules()
         appendLine(
             "- [오늘 앞서 건넨 한마디]와 [오늘 나눈 말]의 앞선 한마디와 다른 것을 짚거나, " +
                 "같은 것을 짚더라도 다른 각도와 다른 말로 씁니다. message·action·routine의 같은 말과 권유를 되풀이하지 않습니다."
@@ -368,6 +374,7 @@ object DailyCoachPrompt {
         // 방향을 먼저 놓습니다. 무엇을 향해 가는지 알고 나서 오늘 한 것을 읽어야 이어 짚을 수 있습니다.
         section("내가 가려는 방향", digest.directionLines)
         section("오늘 한 것", digest.doneLines)
+        section("독서 사실 확인", listOf(digest.readingEvidenceLine).filter { it.isNotBlank() })
         section("아직 안 밟은 루틴", digest.restRoutines)
         section("오늘 나눈 말", digest.talkLines)
         section("오늘 앞서 건넨 한마디", digest.givenTipLines)
@@ -389,6 +396,7 @@ object DailyCoachPrompt {
         appendLine("규칙:")
         appendLine("- 방금 들은 말에 먼저 답합니다. 물은 것이 있으면 그것부터 답합니다.")
         appendLine("- 기록과 사용자가 한 말만 근거로 삼습니다. 없는 일을 지어내지 않습니다.")
+        readingEvidenceRules()
         appendLine(
             "- 못 한 것을 세지 않고 다그치지 않습니다. 어렵다고 한 것은 밀어붙이지 말고, 더 작게 줄여 권하거나 " +
                 "그대로 받아 줍니다."
@@ -414,9 +422,18 @@ object DailyCoachPrompt {
         header(digest)
         section("내가 가려는 방향", digest.directionLines)
         section("오늘 한 것", digest.doneLines)
+        section("독서 사실 확인", listOf(digest.readingEvidenceLine).filter { it.isNotBlank() })
         section("아직 안 밟은 루틴", digest.restRoutines)
         section("오늘 나눈 말", digest.talkLines)
         append("방금 들은 말에 이어 형식에 맞는 JSON으로만 답해 주세요.")
+    }
+
+    private fun StringBuilder.readingEvidenceRules() {
+        appendLine("- 오늘 책을 읽었다는 말은 [오늘 한 것]의 독서 기록 또는 사용자가 오늘 읽었다고 직접 밝힌 말에만 근거합니다.")
+        appendLine("- 읽은 글귀는 책을 읽은 기록이 아닙니다. 글귀의 제목·저자에서 오늘 읽은 책을 추측하지 않습니다.")
+        appendLine("- [이미 담아 둔 것]·[오늘 앞서 건넨 글귀]는 추천 제외 목록입니다. 보관·추천은 오늘 읽었다는 뜻이 아닙니다.")
+        appendLine("- 목표·루틴 이름과 앞선 코치의 말도 독서 사실의 근거가 아닙니다. 앞선 코치가 잘못 짚었으면 되풀이하지 않습니다.")
+        appendLine("- 독서 기록이 없다는 것은 읽지 않았다는 뜻도 아닙니다. 이를 지적하거나 미독서로 단정하지 말고 확인된 다른 활동을 짚습니다.")
     }
 
     private fun StringBuilder.header(digest: DailyCoachDigest) {
