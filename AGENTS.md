@@ -74,11 +74,12 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 
 ## 게시
 
-1. 기능 커밋 뒤에 `versionCode`·`versionName`만 올린 **게시 커밋**(`X.Y.Z / versionCode N 게시`)을 둡니다.
-2. 윈도우에서 그 커밋으로 `assembleDebug` — 서명 인증서 SHA-256이 지난 판과 같아야 덮어 설치됩니다(`apksigner verify --print-certs`).
-3. PR을 머지하고, 맥 `main`의 파일 트리가 빌드한 트리와 같은지 본 뒤 `node server/publish_update.mjs --apk <app-debug.apk>`
+1. 게시할 사용자 변경 내용은 `ui/screen/UpdateHistoryScreen.kt`의 `releaseNotes`에 버전별로 추가합니다. 앱 설정의 업데이트 이력에서 오프라인으로 읽습니다.
+2. 기능 커밋 뒤에 `versionCode`·`versionName`만 올린 **게시 커밋**(`X.Y.Z / versionCode N 게시`)을 둡니다.
+3. 윈도우에서 그 커밋으로 `assembleDebug` — 서명 인증서 SHA-256이 지난 판과 같아야 덮어 설치됩니다(`apksigner verify --print-certs`).
+4. PR을 머지하고, 맥 `main`의 파일 트리가 빌드한 트리와 같은지 본 뒤 `node server/publish_update.mjs --apk <app-debug.apk>`
    (`output-metadata.json`이 APK 옆에 있어야 합니다). 게시 규칙은 이 파일 한 곳에 있습니다(`publish_update.ps1`은 부르기만).
-4. 휴대폰이 받는 길 그대로 `/update/latest.json`과 APK를 받아 **해시를 맞춰 보는 것까지**가 게시입니다.
+5. 휴대폰이 받는 길 그대로 `/update/latest.json`과 APK를 받아 **해시를 맞춰 보는 것까지**가 게시입니다.
 
 - **운영 서버에는 시험 데이터를 넣지 않습니다.** 서버 프로세스를 작업 세션의 자식으로 띄우지 않습니다(세션과 함께 죽습니다).
 - launchd는 PATH를 거의 비워 넘깁니다 — plist의 `PATH`·`run_server.sh`의 찾기·서버 `extraCliDirs`가 `node`와 CLI를 찾습니다.
