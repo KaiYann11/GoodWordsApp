@@ -176,6 +176,7 @@ async function loadRoutineCard() {
   assert.ok(start >= 0 && end > start, "루틴 카드 토막을 찾지 못했습니다.");
   const context = vm.createContext({
     escapeHtml: (value) => String(value ?? ""),
+    attr: (value) => String(value ?? ""),
     memoCard: () => "",
     isToday: () => false,
     // 이 토막 밖에 있는 도우미입니다. `web/app.js`의 것과 같은 규칙으로 끼워 넣습니다.
@@ -202,7 +203,7 @@ test("루틴 카드에 연속 날수와 으뜸 요일이 붙는다", async () =>
   };
   const checks = [dayBefore(1), dayBefore(2), dayBefore(3), dayBefore(8), dayBefore(15)];
 
-  const html = routineCard({ id: 1, title: "아침 산책" }, new Map([[1, checks]]), new Map(), 0, 1);
+  const html = routineCard({ id: 1, title: "아침 산책" }, new Map([[1, checks]]), new Map(), 0, 1, todayView());
 
   assert.match(html, /3일 연속/);
   assert.match(html, /실천한 날 5일/);
@@ -210,6 +211,13 @@ test("루틴 카드에 연속 날수와 으뜸 요일이 붙는다", async () =>
   // 1·8·15일 전은 같은 요일입니다. 셋이면 으뜸이 유일합니다.
   assert.match(html, /요일에 많이/);
 });
+
+/** 루틴 카드가 그리는 날 — 오늘(요일 줄의 기본). */
+function todayView() {
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return { all: false, date, label: "오늘", spoken: "오늘", future: false };
+}
 
 /** 책 화면 전체를 그려, 날짜별 줄뿐 아니라 카드의 읽은 날·완료 표시도 함께 봅니다. */
 async function renderBooks(book, logs) {
@@ -221,6 +229,9 @@ async function renderBooks(book, logs) {
     findById: (items, id) => items.find((item) => item.id === id),
     todayIso: () => "2026-10-30",
     empty: value => value,
+    // 독후감 칸의 이어 두기·후보 칩이 화면을 찾습니다. 시험에는 화면이 없습니다.
+    document: { querySelector: () => null },
+    localStorage: { getItem: () => null },
   });
   vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("function renderMoods(")), context);
   const start = source.indexOf("function renderBooks(");
@@ -437,6 +448,7 @@ async function renderContentCard(item) {
   const context = vm.createContext({
     state: { snapshot: { contentMemos: [] } },
     personalTypes: ["MEMO"],
+    readingTypes: ["QUOTE", "LINK", "VIDEO"],
     todaySummary: () => ({ confirmedIds: new Set() }),
     labelForType: (type) => type,
     contentMemoCard: () => "",
@@ -519,4 +531,214 @@ test("할 일 카드는 붙여 둔 사진을 서버에서 받아 보이고, 사�
   // 웹은 보기만 합니다. 옛 서버가 준 할 일(사진 칸 없음)도 그대로 그립니다.
   const plain = await renderTodoCard({ id: 4, title: "물 사기", note: "", dueDate: "2026-11-15" }, "2026-11-15");
   assert.doesNotMatch(plain, /attachmentGrid/);
+});
+
+/** 루틴 탭의 요일 줄과 그날 카드(앱 1.25.2 `RoutineDays` — 오늘을 가운데 둔 이레). */
+async function loadRoutineDays(routineState = {}) {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const start = source.indexOf("/** 요일 이름.");
+  const end = source.indexOf("function memoCard(");
+  const context = vm.createContext({
+    escapeHtml: (value) => String(value ?? "").replaceAll("<", "&lt;"),
+    attr: (value) => String(value ?? ""),
+    memoCard: () => "",
+    state: { routineRowOffset: 0, routineDay: "", ...routineState },
+    todayIso: () => "2026-12-07",
+  });
+  vm.runInContext(source.slice(start, end), context);
+  return context;
+}
+
+test("요일 줄은 오늘 앞 사흘·오늘·뒤 사흘이고 ‹로 이레씩 앞으로, 이름은 앱과 같은 꼴이다", async () => {
+  const days = await loadRoutineDays();
+  assert.equal(days.routineRowStart("2026-12-07", 0), "2026-12-04");
+  assert.equal(days.routineRowStart("2026-12-07", -1), "2026-11-27");
+  assert.equal(days.routineRowLabel("2026-12-04", "2026-12-07"), "오늘 앞뒤 · 12월 4일 ~ 10일");
+  assert.equal(days.routineRowLabel("2026-11-27", "2026-12-07"), "1주 전 · 11월 27일 ~ 12월 3일");
+  // 해를 넘기면 끝날에도 해를, 오늘과 다른 해면 첫날에도 해를 붙입니다.
+  assert.equal(days.routineRowLabel("2026-12-28", "2027-01-01"), "오늘 앞뒤 · 2026년 12월 28일 ~ 2027년 1월 3일");
+  assert.equal(days.routineDayLabel("2026-12-07"), "7일(월)");
+
+  const view = days.routineDayView("2026-12-07");
+  assert.equal(view.date, "2026-12-07");
+  assert.equal(view.spoken, "오늘");
+  const row = days.routineDayRow("2026-12-07", view);
+  assert.deepEqual([...row.matchAll(/data-date="(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]),
+    ["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
+  // 오늘 가운데 줄보다 뒤로는 가지 않습니다.
+  assert.match(row, /data-action="routine-row-next"[^>]*disabled/);
+
+  // 이레 앞 줄로 넘기면 같은 요일의 날을 가리킵니다.
+  const back = await loadRoutineDays({ routineRowOffset: -1, routineDay: "2026-11-30" });
+  assert.equal(back.routineDayView("2026-12-07").date, "2026-11-30");
+  assert.doesNotMatch(back.routineDayRow("2026-12-07", back.routineDayView("2026-12-07")), /routine-row-next"[^>]*disabled/);
+  const all = await loadRoutineDays({ routineDay: "ALL" });
+  assert.equal(all.routineDayView("2026-12-07").all, true);
+});
+
+test("루틴 카드는 고른 날의 회수와 그날 +1·−1을, 오늘 뒤 날은 0회에 적기를 막는다", async () => {
+  const days = await loadRoutineDays();
+  const at = (iso, hour) => new Date(`${iso}T${String(hour).padStart(2, "0")}:00:00`).getTime();
+  const checks = [
+    { id: 11, checkedAt: at("2026-12-05", 9) },
+    { id: 12, checkedAt: at("2026-12-05", 21) },
+    // 지난주 같은 요일 — 오늘 뒤 날(12-08 화)에 비치면 안 됩니다.
+    { id: 13, checkedAt: at("2026-12-01", 9) },
+  ];
+  const byRoutine = new Map([[1, checks]]);
+  const past = days.routineCard({ id: 1, title: "산책" }, byRoutine, new Map(), 0, 1,
+    { all: false, date: "2026-12-05", spoken: "5일(토)", label: "5일(토)", future: false });
+  assert.match(past, /5일\(토\) 2회/);
+  assert.match(past, /data-action="check-routine" data-id="1" data-date="2026-12-05"/);
+  // −1은 그날 마지막 체크를 거둡니다.
+  assert.match(past, /data-action="uncheck-routine" data-id="12"/);
+  assert.match(past, /name="date" value="2026-12-05"/);
+
+  const future = days.routineCard({ id: 1, title: "산책" }, byRoutine, new Map(), 0, 1,
+    { all: false, date: "2026-12-08", spoken: "8일(화)", label: "8일(화)", future: true });
+  assert.match(future, /8일\(화\) 0회/);
+  assert.match(future, /data-action="check-routine"[^>]*disabled/);
+  assert.match(future, /data-action="uncheck-routine"[^>]*disabled/);
+  assert.match(future, /<button type="submit" disabled>/);
+});
+
+/** 홈의 어제와 오늘(앱 1.25.0 `DayComparisons`·1.27.0 `DayCompareDetails`). */
+async function loadCompare(snapshot, today = "2026-12-07") {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const context = vm.createContext({
+    state: { snapshot: { routineChecks: [], exposureEvents: [], todos: [], diaries: [], bookReadingLogs: [], stepCounts: [], walks: [], moodLogs: [], ...snapshot }, compareOpen: true },
+    todayIso: () => today,
+  });
+  vm.runInContext(source.slice(source.indexOf("const moodOptions ="), source.indexOf("const app =")), context);
+  vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("function attr(")), context);
+  vm.runInContext(source.slice(source.indexOf("function findOption("), source.indexOf("function renderBooks(")), context);
+  vm.runInContext(source.slice(source.indexOf("function isoOfDate("), source.indexOf("function routineDays(")), context);
+  vm.runInContext(source.slice(source.indexOf("function walkLocalDate("), source.indexOf("function walkCard(")), context);
+  vm.runInContext(source.slice(source.indexOf("function formatWalkDistance("), source.indexOf("function formatWalkDuration(")), context);
+  vm.runInContext(source.slice(source.indexOf("function moodDays("), source.indexOf("function moodCard(")), context);
+  vm.runInContext(source.slice(source.indexOf("const comparedKinds ="), source.indexOf("function renderLibrary(")), context);
+  return context;
+}
+
+test("어제보다 띠는 오늘이 많거나 같은 것만 짚고, 두 칸은 두 날을 나란히 둔다", async () => {
+  const at = (iso, hour) => new Date(`${iso}T${String(hour).padStart(2, "0")}:00:00`).getTime();
+  const compare = await loadCompare({
+    routineChecks: [
+      { routineTitle: "산책", checkedAt: at("2026-12-06", 8) },
+      { routineTitle: "산책", checkedAt: at("2026-12-07", 8) },
+      { routineTitle: "산책", checkedAt: at("2026-12-07", 20) },
+    ],
+    exposureEvents: [
+      { eventType: "CONFIRMED", contentTitle: "글귀 하나", occurredAt: at("2026-12-06", 9) },
+      { eventType: "CONFIRMED", contentTitle: "글귀 둘", occurredAt: at("2026-12-06", 10) },
+      { eventType: "CONFIRMED", contentTitle: "글귀 셋", occurredAt: at("2026-12-07", 9) },
+      { eventType: "SHOWN", contentTitle: "본 것", occurredAt: at("2026-12-07", 9) },
+    ],
+    todos: [{ title: "장보기", doneAt: at("2026-12-07", 11), dueDate: "2026-12-01" }],
+    stepCounts: [{ date: "2026-12-06", steps: 5000 }, { date: "2026-12-07", steps: 6240 }, { date: "2026-12-07", steps: 100 }],
+    moodLogs: [{ syncId: "m", entryDate: "2026-12-07", mood: "GOOD", createdAt: at("2026-12-07", 9), updatedAt: at("2026-12-07", 9) }],
+  });
+  const today = compare.dayDigestOf("2026-12-07");
+  const yesterday = compare.dayDigestOf("2026-12-06");
+  assert.equal(today.counts.routine, 2);
+  assert.equal(today.counts.quote, 1, "읽음(확인)만 셉니다.");
+  assert.equal(today.counts.todo, 1, "할 일은 마감일이 아니라 끝낸 날로 셉니다.");
+  assert.equal(today.counts.steps, 6240, "같은 날 걸음 수가 둘이면 큰 쪽입니다.");
+  // 글귀는 어제보다 적어 띠에서 빠집니다. 루틴 +1 · 할 일 +1 · 걸음 +1,240 — 셋까지만.
+  assert.equal(compare.compareStripText(compare.compareRows(today, yesterday)), "루틴 +1 · 할 일 +1 · 걸음 +1,240");
+
+  const cards = JSON.parse(JSON.stringify(compare.compareCards(today, yesterday)));
+  assert.deepEqual(cards.map((card) => card.label), ["루틴", "글귀", "기분", "걸음", "할 일"]);
+  assert.equal(cards[0].summary, "어제 1번 · 오늘 2번");
+  assert.equal(cards[0].gain, "+1");
+  assert.deepEqual(cards[0].today.lines[0], { lead: "✓", text: "산책", trail: "×2" });
+  assert.equal(cards[1].gain, "", "적은 날에는 빛을 주지 않습니다.");
+  assert.equal(cards[2].summary, "견주지 않고 나란히");
+  assert.equal(cards[2].gain, "");
+  assert.equal(cards[3].today.headline, "6,240걸음");
+
+  const html = compare.dayCompareSection();
+  assert.match(html, /어제보다/);
+  assert.match(html, /compareCard gained/);
+});
+
+test("어제보다 띠는 앞선 것이 없으면 어제처럼 오늘도, 오늘 한 것이 없으면 나란히 봅니다, 둘 다 비면 두지 않는다", async () => {
+  const at = (iso, hour) => new Date(`${iso}T${String(hour).padStart(2, "0")}:00:00`).getTime();
+  const shared = await loadCompare({
+    routineChecks: [
+      { routineTitle: "산책", checkedAt: at("2026-12-06", 8) },
+      { routineTitle: "산책", checkedAt: at("2026-12-06", 9) },
+      { routineTitle: "산책", checkedAt: at("2026-12-07", 8) },
+    ],
+  });
+  assert.equal(shared.compareStripText(shared.compareRows(shared.dayDigestOf("2026-12-07"), shared.dayDigestOf("2026-12-06"))), "어제처럼 오늘도 루틴");
+  const start = await loadCompare({ routineChecks: [{ routineTitle: "산책", checkedAt: at("2026-12-06", 8) }] });
+  assert.equal(start.compareStripText(start.compareRows(start.dayDigestOf("2026-12-07"), start.dayDigestOf("2026-12-06"))), "어제 하루와 나란히 봅니다");
+  const none = await loadCompare({});
+  assert.equal(none.dayCompareSection(), "");
+});
+
+/** 독후감 글귀 후보(앱 1.28.0 `ReviewQuotes.candidates`). */
+test("독후감의 따옴표 문장과 > 줄을 쓴 차례로 한 번씩, 쪽은 가까운 진도 머리 줄에서 뽑는다", async () => {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const context = vm.createContext({});
+  const start = source.indexOf("/** 앱 `ReviewQuotes`의 진도 머리 줄");
+  const end = source.indexOf("/** 독후감 위 후보 칩.");
+  assert.ok(start >= 0 && end > start, "후보 토막을 찾지 못했습니다.");
+  vm.runInContext(source.slice(start, end), context);
+  const review = [
+    "처음 든 생각 “짧다”",
+    "",
+    "12월 1일 · 40쪽",
+    "책은 “행복은 매일의 습관이다.” 라고 말한다.",
+    "> 천천히 가도 멈추지 않으면 된다",
+    "",
+    "12월 3일",
+    "다시 \"행복은 매일의  습관이다.\" 가 떠올랐다. 「작은 것이 쌓여 큰 것이 된다」",
+  ].join("\n");
+  const candidates = JSON.parse(JSON.stringify(context.reviewQuoteCandidates(review)));
+  assert.deepEqual(candidates, [
+    { text: "행복은 매일의 습관이다.", page: 40 },
+    { text: "천천히 가도 멈추지 않으면 된다", page: 40 },
+    // 쪽이 없는 머리 줄 아래는 쪽을 모릅니다(창이 지금 진도를 넣습니다).
+    { text: "작은 것이 쌓여 큰 것이 된다", page: null },
+  ]);
+  assert.equal(context.normalizedQuote("“행복은  매일의 습관이다.”"), "행복은 매일의 습관이다.");
+});
+
+test("아이디어에는 오늘 확인이 없고 임시저장소 글에는 독후감에 추가가 있다", async () => {
+  const idea = await renderContentCard({ id: 3, type: "IDEA", title: "아이디어", body: "본문", tags: [] });
+  assert.doesNotMatch(idea, /data-action="confirm"/);
+  const quote = await renderContentCard({ id: 4, type: "QUOTE", title: "글귀", body: "본문", tags: [] });
+  assert.match(quote, /data-action="confirm"/);
+  const inbox = await renderContentCard({ id: 5, type: "INBOX", title: "임시", body: "본문", tags: [] });
+  assert.match(inbox, /data-action="inbox-review" data-id="5"/);
+  assert.doesNotMatch(quote, /inbox-review/);
+});
+
+test("책 카드의 연결된 글귀는 그 책 syncId로만 모아 쪽 차례로 펼친다", async () => {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const items = [
+    { id: 1, type: "QUOTE", bookSyncId: "book", body: "뒤쪽", bookPage: 90, createdAt: 1 },
+    { id: 2, type: "QUOTE", bookSyncId: "book", body: "앞쪽", bookPage: 12, createdAt: 2 },
+    { id: 3, type: "QUOTE", bookSyncId: "other", title: "다 읽은 책", body: "같은 제목 다른 책", createdAt: 3 },
+  ];
+  const app = { innerHTML: "" };
+  const context = vm.createContext({
+    app,
+    state: { snapshot: { books: [finishedBook], items, bookReadingLogs: [] }, openQuotesBookId: 1 },
+    findById: (list, id) => list.find((item) => item.id === id),
+    todayIso: () => "2026-10-30",
+    empty: (value) => value,
+    labelForType: (type) => type,
+    document: { querySelector: () => null },
+    localStorage: { getItem: () => null },
+  });
+  vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("function renderMoods(")), context);
+  vm.runInContext(source.slice(source.indexOf("function renderBooks("), source.indexOf("function renderHistory(")), context);
+  context.renderBooks();
+  assert.match(app.innerHTML, /연결된 글귀 2개/);
+  assert.ok(app.innerHTML.indexOf("앞쪽") < app.innerHTML.indexOf("뒤쪽"));
+  assert.doesNotMatch(app.innerHTML, /같은 제목 다른 책/);
+  assert.match(app.innerHTML, /data-action="edit-book-quote" data-id="2"/);
 });

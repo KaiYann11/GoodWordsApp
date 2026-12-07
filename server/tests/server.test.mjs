@@ -4691,3 +4691,119 @@ describe("행복한 순간·좋아하는 것과 이은 줄", () => {
     assert.deepEqual(afterUnlink.recordLinks.map((entry) => entry.syncId), ["link-2"]);
   });
 });
+
+describe("웹 따라잡기 — 지난날 루틴·독후감 분류·아이디어 읽음", () => {
+  async function resetServer() {
+    await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ deletions: [] }) });
+  }
+
+  function localIso(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function daysFromToday(delta) {
+    const date = new Date();
+    date.setDate(date.getDate() + delta);
+    return localIso(date);
+  }
+
+  it("루틴 체크와 메모를 지난날로 적고, 오늘 뒤 날과 틀린 날짜는 받지 않는다", async () => {
+    await resetServer();
+    const routine = await (await api("/api/routines", { method: "POST", body: { title: "산책" } })).json();
+    const past = daysFromToday(-3);
+
+    const checked = await (await api(`/api/routines/${routine.id}/check`, { method: "POST", body: { date: past } })).json();
+    assert.equal(checked.date, past);
+    assert.equal(checked.dayCount, 1);
+    assert.equal(checked.todayCount, 0, "지난날 체크는 오늘 회수에 들지 않습니다.");
+    assert.equal(localIso(new Date(checked.check.checkedAt)), past);
+
+    await api(`/api/routines/${routine.id}/memos`, { method: "POST", body: { body: "늦게 적음", date: past } });
+    const stored = await (await api("/api/snapshot")).json();
+    assert.equal(localIso(new Date(stored.routineMemos[0].createdAt)), past);
+    assert.equal(stored.routineChecks.filter((check) => localIso(new Date(check.checkedAt)) === past).length, 2);
+
+    // 날을 안 보내면(옛 웹) 오늘입니다.
+    const today = await (await api(`/api/routines/${routine.id}/check`, { method: "POST" })).json();
+    assert.equal(today.date, localIso(new Date()));
+    assert.equal(today.todayCount, 1);
+
+    assert.equal((await api(`/api/routines/${routine.id}/check`, { method: "POST", body: { date: daysFromToday(1) } })).status, 400);
+    assert.equal((await api(`/api/routines/${routine.id}/check`, { method: "POST", body: { date: "2026-02-30" } })).status, 400);
+    assert.equal((await api(`/api/routines/${routine.id}/memos`, { method: "POST", body: { body: "앞날", date: daysFromToday(2) } })).status, 400);
+  });
+
+  it("웹에서 고친 루틴의 요일·시각이 남고, 체크 하나를 거두면 삭제 표식이 남는다", async () => {
+    await resetServer();
+    const routine = await (await api("/api/routines", { method: "POST", body: { title: "운동" } })).json();
+    const edited = await (await api(`/api/routines/${routine.id}`, {
+      method: "PUT", body: { title: "운동", weekdays: [5, 1, 3], time: "7:05" },
+    })).json();
+    assert.deepEqual(edited.weekdays, [1, 3, 5]);
+    assert.equal(edited.time, "07:05");
+    const cleared = await (await api(`/api/routines/${routine.id}`, { method: "PUT", body: { title: "운동", weekdays: [], time: "" } })).json();
+    assert.deepEqual(cleared.weekdays, [1, 2, 3, 4, 5, 6, 7], "고른 요일이 없으면 매일입니다.");
+    assert.equal(cleared.time, "");
+
+    const { check } = await (await api(`/api/routines/${routine.id}/check`, { method: "POST" })).json();
+    const removed = await (await api(`/api/routine-checks/${check.id}`, { method: "DELETE" })).json();
+    assert.equal(removed.deleted, 1);
+    const stored = await (await api("/api/snapshot")).json();
+    assert.equal(stored.routineChecks.length, 0);
+    assert.ok(stored.deletions.some((entry) => entry.syncId === check.syncId && entry.entityType === "ROUTINE_CHECK"));
+  });
+
+  it("임시저장소 글을 책 독후감 끝에 붙이고, 원문은 같은 기록의 메모로 책과 잇는다", async () => {
+    await resetServer();
+    const book = await (await api("/api/books", { method: "POST", body: { title: "습관", currentPage: 50, review: "앞서 쓴 글\n\n" } })).json();
+    const inbox = await (await api("/api/content", {
+      method: "POST",
+      body: { type: "INBOX", title: "줄", body: "  작은 것이 쌓인다  \n둘째 줄   ", sourceUrl: "https://example.com/x" },
+    })).json();
+
+    const logsBefore = (await (await api("/api/snapshot")).json()).bookReadingLogs.length;
+    const result = await (await api(`/api/content/${inbox.id}/book-review`, { method: "POST", body: { bookSyncId: book.syncId } })).json();
+    const now = new Date();
+    assert.equal(result.book.review, `앞서 쓴 글\n\n${now.getMonth() + 1}월 ${now.getDate()}일\n작은 것이 쌓인다\n둘째 줄`);
+    assert.equal(result.book.currentPage, 50, "진도는 바꾸지 않습니다.");
+    assert.equal(result.item.type, "MEMO");
+    assert.equal(result.item.syncId, inbox.syncId);
+    assert.equal(result.item.sourceUrl, "https://example.com/x");
+
+    const stored = await (await api("/api/snapshot")).json();
+    assert.equal(stored.recordLinks.length, 1);
+    assert.deepEqual(
+      [stored.recordLinks[0].fromKind, stored.recordLinks[0].fromSyncId, stored.recordLinks[0].toKind, stored.recordLinks[0].toSyncId],
+      ["CONTENT_ITEM", inbox.syncId, "BOOK", book.syncId],
+    );
+    assert.equal(stored.bookReadingLogs.length, logsBefore, "독후감만 바뀌었으니 읽은 날을 새로 남기지 않습니다.");
+
+    // 두 번 눌러도 두 번 붙지 않습니다.
+    const again = await api(`/api/content/${inbox.id}/book-review`, { method: "POST", body: { bookSyncId: book.syncId } });
+    assert.equal(again.status, 409);
+    const missing = await api(`/api/content/${inbox.id}/book-review`, { method: "POST", body: { bookSyncId: "없는 책" } });
+    assert.equal(missing.status, 409);
+  });
+
+  it("책에서 뽑아 둔 쪽이 있는 임시저장소 글은 그 쪽을 머리 줄에 적고, 없는 책은 거절한다", async () => {
+    await resetServer();
+    const book = await (await api("/api/books", { method: "POST", body: { title: "쪽 있는 책" } })).json();
+    const inbox = await (await api("/api/content", {
+      method: "POST", body: { type: "INBOX", title: "쪽 글", body: "문장", bookSyncId: book.syncId, bookPage: 77 },
+    })).json();
+    assert.equal((await api(`/api/content/${inbox.id}/book-review`, { method: "POST", body: { bookSyncId: "없음" } })).status, 404);
+    const result = await (await api(`/api/content/${inbox.id}/book-review`, { method: "POST", body: { bookId: book.id } })).json();
+    assert.match(result.book.review, /^\d+월 \d+일 · 77쪽\n문장$/);
+  });
+
+  it("아이디어는 오늘 확인(읽음)을 세지 않는다", async () => {
+    await resetServer();
+    const idea = await (await api("/api/content", { method: "POST", body: { type: "IDEA", title: "생각", body: "본문" } })).json();
+    const quote = await (await api("/api/content", { method: "POST", body: { type: "QUOTE", title: "글귀", body: "본문" } })).json();
+    assert.equal((await (await api(`/api/content/${idea.id}/toggle-confirm`, { method: "POST" })).json()).confirmed, false);
+    assert.equal((await (await api(`/api/content/${idea.id}/confirm`, { method: "POST" })).json()).confirmed, false);
+    assert.equal((await (await api(`/api/content/${quote.id}/toggle-confirm`, { method: "POST" })).json()).confirmed, true);
+    const stored = await (await api("/api/snapshot")).json();
+    assert.equal(stored.exposureEvents.filter((event) => event.eventType === "CONFIRMED").length, 1);
+  });
+});

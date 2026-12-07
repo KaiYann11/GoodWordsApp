@@ -8,6 +8,12 @@ const state = {
   editingBookId: null,
   /** 글귀를 뽑는 중인 책. null이면 창이 닫혀 있습니다. */
   quotingBookId: null,
+  /** 글귀 창에 미리 넣을 글과 쪽(독후감의 따옴표 후보를 눌렀을 때). */
+  quoteDraft: null,
+  /** 연결된 글귀 목록을 펼친 책. */
+  openQuotesBookId: null,
+  /** 독후감에 붙일 책을 고르는 중인 임시저장소 글. */
+  reviewingInboxId: null,
   /** 편집 중인 일기의 첨부. 저장 전까지는 화면에만 있습니다. */
   diaryUris: { imageUris: [], videoUris: [], audioUris: [] },
   /**
@@ -18,6 +24,16 @@ const state = {
    */
   diaryKind: "FREE",
   diaryAnswers: [],
+  /** 홈의 어제와 오늘 칸을 펼쳤는지. 앱은 띠를 누르면 어제와 오늘 화면으로 갑니다. */
+  compareOpen: false,
+  /** 서버 탭에서 모델을 볼 AI 공급자. */
+  aiProvider: "claude_cli",
+  /**
+   * 루틴 탭의 요일 줄. 줄은 오늘을 가운데 둔 이레이고(오늘 앞 사흘·오늘·뒤 사흘), [routineRowOffset]주씩 앞으로 넘깁니다.
+   * [routineDay]는 고른 날(`yyyy-MM-dd`), "ALL"이면 전체 — 전체는 오늘로 적습니다(앱 `RoutineDays`와 같게).
+   */
+  routineRowOffset: 0,
+  routineDay: "",
   query: "",
   typeFilter: "ALL",
   categoryFilter: "",
@@ -86,6 +102,8 @@ document.querySelectorAll("[data-tab]").forEach((button) => {
     state.editingTodoId = null;
     state.editingBookId = null;
     state.quotingBookId = null;
+    state.quoteDraft = null;
+    state.reviewingInboxId = null;
     state.diaryUris = emptyDiaryUris();
     state.diaryKind = "FREE";
     state.diaryAnswers = [];
@@ -115,6 +133,15 @@ app.addEventListener("input", (event) => {
     state.diaryKind = target.value;
     // 물음 칸만 갈아 끼웁니다. 폼을 다시 그리면 쓰던 본문이 날아갑니다.
     renderDiaryPromptsOnly();
+  }
+  if (target.id === "aiProvider") {
+    state.aiProvider = target.value;
+    const box = document.querySelector("#aiModels");
+    if (box) box.innerHTML = "";
+  }
+  if (target.id === "bookReview") {
+    saveReviewDraft(state.editingBookId, target.value);
+    renderReviewCandidates();
   }
   // 답은 화면 밖에도 들고 있어야 종류를 바꿔도 남습니다.
   if (target.dataset && target.dataset.answerIndex !== undefined) {
@@ -234,9 +261,24 @@ app.addEventListener("click", async (event) => {
       showToast("루틴을 삭제했습니다.");
       await loadSnapshot(false);
     } else if (action === "check-routine") {
-      const result = await api(`/api/routines/${id}/check`, { method: "POST" });
-      showToast(`오늘 ${result.todayCount}회`);
+      const date = button.dataset.date || todayIso();
+      const result = await api(`/api/routines/${id}/check`, { method: "POST", body: { date } });
+      showToast(`${date === todayIso() ? "오늘" : routineDayLabel(date)} ${result.dayCount ?? result.todayCount}회`);
       await loadSnapshot(false);
+    } else if (action === "uncheck-routine") {
+      if (!id) return;
+      await api(`/api/routine-checks/${id}`, { method: "DELETE" });
+      showToast("체크 한 번을 거두었습니다.");
+      await loadSnapshot(false);
+    } else if (action === "routine-day") {
+      state.routineDay = button.dataset.date || "";
+      render();
+    } else if (action === "routine-row-prev" || action === "routine-row-next") {
+      // 고른 요일은 그대로 두고 줄만 넘깁니다. 앞으로는 오늘 가운데 줄까지만.
+      const view = routineDayView(todayIso());
+      state.routineRowOffset = Math.min(0, state.routineRowOffset + (action === "routine-row-prev" ? -1 : 1));
+      if (!view.all) state.routineDay = shiftIso(view.date, action === "routine-row-prev" ? -7 : 7);
+      render();
     } else if (action.startsWith("move-routine-")) {
       await api(`/api/routines/${id}/move`, {
         method: "POST",
@@ -296,12 +338,62 @@ app.addEventListener("click", async (event) => {
       // 반복하는 할 일을 끝내면 서버가 다음 회차를 만듭니다(사용자가 정함, 2026-11-19). 그 날을 알립니다.
       if (toggled.nextTodo) showToast(`다음은 ${toggled.nextTodo.dueDate}`);
       await loadSnapshot(false);
+    } else if (action === "ai-models-list" || action === "ai-models-resolve") {
+      await showAiModels(action === "ai-models-resolve");
+    } else if (action === "toggle-compare") {
+      state.compareOpen = !state.compareOpen;
+      render();
+    } else if (action === "inbox-review") {
+      state.reviewingInboxId = id;
+      rerenderContentLists();
+    } else if (action === "cancel-inbox-review") {
+      state.reviewingInboxId = null;
+      rerenderContentLists();
+    } else if (action === "confirm-inbox-review") {
+      const select = document.querySelector(`#inboxReviewBook-${id}`);
+      const book = findById(state.snapshot.books, select?.value);
+      if (!book) return;
+      await api(`/api/content/${id}/book-review`, { method: "POST", body: { bookSyncId: book.syncId } });
+      state.reviewingInboxId = null;
+      showToast(`'${book.title}' 독후감에 붙였습니다.`);
+      await loadSnapshot(false);
+    } else if (action === "toggle-book-quotes") {
+      state.openQuotesBookId = state.openQuotesBookId === id ? null : id;
+      render();
+    } else if (action === "edit-book-quote") {
+      // 글귀 고치기는 보관함 폼에서 합니다(앱도 책의 글귀 목록에서 기존 글귀 수정 화면으로 갑니다).
+      state.activeTab = "library";
+      state.editingContentId = id;
+      state.typeFilter = "ALL";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (action === "quote-candidate") {
+      const book = findById(state.snapshot.books, id);
+      if (!book) return;
+      const page = Number(button.dataset.page || 0);
+      state.quotingBookId = id;
+      state.quoteDraft = { body: button.dataset.text || "", page: page > 0 ? page : Number(book.currentPage || 0) };
+      // 폼 전체를 다시 그리면 쓰던 독후감이 날아갑니다. 글귀 창 자리만 갈아 끼웁니다.
+      renderQuoteSlot();
+    } else if (action === "restore-review-draft") {
+      const field = document.querySelector("#bookReview");
+      const draft = readReviewDraft(state.editingBookId);
+      if (field && draft) {
+        field.value = draft.review;
+        renderReviewCandidates();
+      }
+      document.querySelector("#reviewDraftNotice")?.remove();
+    } else if (action === "discard-review-draft") {
+      clearReviewDraft(state.editingBookId);
+      document.querySelector("#reviewDraftNotice")?.remove();
     } else if (action === "edit-book") {
       state.editingBookId = id;
       state.quotingBookId = null;
       render();
     } else if (action === "cancel-book") {
+      // 저장하지 않은 글은 이 브라우저에 남겨 둡니다. 다시 열면 되살릴지 묻습니다.
       state.editingBookId = null;
+      state.quotingBookId = null;
       render();
     } else if (action === "delete-book") {
       await api(`/api/books/${id}`, { method: "DELETE" });
@@ -309,11 +401,13 @@ app.addEventListener("click", async (event) => {
       await loadSnapshot(false);
     } else if (action === "quote-book") {
       state.quotingBookId = id;
+      state.quoteDraft = null;
       state.editingBookId = null;
       render();
     } else if (action === "cancel-quote") {
       state.quotingBookId = null;
-      render();
+      state.quoteDraft = null;
+      renderQuoteSlot();
     } else if (action === "toggle-book-finished") {
       const book = findById(state.snapshot.books, id);
       await api(`/api/books/${id}`, {
@@ -375,6 +469,12 @@ loadSnapshot();
 
 /** 읽음으로 세지 않는 종류. 앱 `ContentType.personalTypes`·서버 `personalContentTypes`와 같아야 합니다. */
 const personalTypes = ["INBOX", "MEMO", "NOT_TO_DO", "CONCEPT", "PRINCIPLE", "VISION", "GOAL", "ROLE_MODEL", "HAPPY_MOMENT", "LIKE"];
+
+/**
+ * 읽음(오늘 확인)을 세는 종류. 앱 `ContentType.readingTypes`·서버 `readingContentTypes`와 같아야 합니다.
+ * 아이디어는 1.33.4부터 읽음을 세지 않습니다(사용자가 정함, 2026-12-07). 지난 읽음 기록은 남겨 둡니다.
+ */
+const readingTypes = ["QUOTE", "LINK", "VIDEO"];
 
 /** 제 탭에서만 보는 기준. 보관함·홈의 목록에 섞이면 담아 둔 글귀가 밀려납니다. */
 const ruleTypes = ["NOT_TO_DO", "PRINCIPLE"];
@@ -541,6 +641,7 @@ function renderHome() {
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
     .slice(0, 8);
   app.innerHTML = `
+    ${dayCompareSection()}
     <section class="stats">
       ${stat("저장 항목", state.snapshot.items.length)}
       ${stat("오늘 확인", summary.confirmedIds.size)}
@@ -563,6 +664,191 @@ function renderHome() {
     </section>
   `;
   hydrateAttachments();
+}
+
+/**
+ * 어제와 견주는 것(앱 `ComparedKind`). 차례가 곧 띠의 차례입니다. **기분과 점수는 견주지 않습니다** — 한 일만 셉니다.
+ * unit은 수를 부를 때의 단위입니다.
+ */
+const comparedKinds = [
+  { key: "routine", label: "루틴", unit: "번" },
+  { key: "quote", label: "글귀", unit: "개" },
+  { key: "todo", label: "할 일", unit: "개" },
+  { key: "diary", label: "일기", unit: "편" },
+  { key: "reading", label: "독서", unit: "권" },
+  { key: "steps", label: "걸음", unit: "걸음" },
+  { key: "walk", label: "걷기", unit: "번" },
+];
+
+/**
+ * 하루의 요약(앱 `DayScoreCalculator.digest`의 웹 판). 셈이 앱과 같아야 휴대폰과 웹이 같은 날을 두고 같은 수를 말합니다 —
+ * 루틴은 체크 수, 글귀는 읽음(확인) 수, 할 일은 **끝낸 날**로, 일기는 그날 날짜의 편 수, 독서는 그날 독서 기록 수(책 수),
+ * 걸음은 그날 걸음 수(두 기기가 읽었으면 큰 쪽, 읽지 않은 날은 null), 걷기는 그날 시작해 다 걸은 것.
+ */
+function dayDigestOf(date) {
+  const snap = state.snapshot;
+  const checks = (snap.routineChecks || []).filter((check) => dayIso(check.checkedAt) === date).sort((a, b) => a.checkedAt - b.checkedAt);
+  const routineCounts = new Map();
+  for (const check of checks) {
+    if (!check.routineTitle) continue;
+    routineCounts.set(check.routineTitle, (routineCounts.get(check.routineTitle) || 0) + 1);
+  }
+  const quotes = (snap.exposureEvents || []).filter((event) => event.eventType === "CONFIRMED" && dayIso(event.occurredAt) === date);
+  const todos = (snap.todos || []).filter((todo) => Number(todo.doneAt) > 0 && dayIso(todo.doneAt) === date);
+  const diaries = (snap.diaries || []).filter((diary) => diary.entryDate === date);
+  const reads = (snap.bookReadingLogs || []).filter((log) => log.readDate === date);
+  const stepValues = (snap.stepCounts || []).filter((count) => count.date === date).map((count) => Math.max(0, Number(count.steps) || 0));
+  const walks = (snap.walks || [])
+    .filter((walk) => Number(walk.endedAt) > 0 && Number(walk.startedAt) > 0 && walkLocalDate(walk.startedAt) === date)
+    .sort((a, b) => a.startedAt - b.startedAt);
+  const moods = (moodDays(snap.moodLogs || []).find(([day]) => day === date) || [null, []])[1];
+  // 찍은 기분이 없으면 그날 일기의 기분 하나(앱 `DayMood`처럼 나중에 쓴 일기).
+  const diaryMood = [...diaries].sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)).find((diary) => diary.mood)?.mood || "";
+  const unique = (values) => [...new Set(values.filter(Boolean))];
+  return {
+    counts: {
+      routine: checks.length,
+      quote: quotes.length,
+      todo: todos.length,
+      diary: diaries.length,
+      reading: reads.length,
+      steps: stepValues.length ? Math.max(...stepValues) : null,
+      walk: walks.length,
+    },
+    routineCounts: [...routineCounts],
+    quoteTitles: unique(quotes.map((event) => event.contentTitle)),
+    todoTitles: todos.map((todo) => todo.title).filter(Boolean),
+    diaryTitles: diaries.map((diary) => diary.title || diaryDisplayTitle(diary) || diary.entryDate),
+    bookTitles: unique(reads.map((log) => log.bookTitle)),
+    walks,
+    moods,
+    diaryMood,
+  };
+}
+
+/** 두 날 가운데 한 날이라도 한 것의 줄(앱 `DayComparisons.of`). */
+function compareRows(today, yesterday) {
+  return comparedKinds
+    .map((kind) => ({ kind, today: today.counts[kind.key] || 0, yesterday: yesterday.counts[kind.key] || 0 }))
+    .filter((row) => row.today > 0 || row.yesterday > 0);
+}
+
+/**
+ * 홈의 한 줄 띠(앱 `DayComparisons.strip`·`stripText`). **오늘이 어제보다 많거나 같은 것만** 짚고("루틴 +1", "글귀 ="), 적은 것은
+ * 숫자 없이 빠집니다. 앞선 것이 없으면 "어제처럼 오늘도 …", 오늘 한 것이 없으면 "어제 하루와 나란히 봅니다". 두 날 모두 비면 null.
+ */
+function compareStripText(rows) {
+  if (!rows.length) return null;
+  const grouped = (value) => Number(value).toLocaleString("ko-KR");
+  const ahead = rows.filter((row) => row.today > 0 && row.today >= row.yesterday);
+  if (ahead.length) {
+    const chips = ahead.slice(0, 3).map((row) => {
+      const delta = row.today - row.yesterday;
+      return `${row.kind.label} ${delta <= 0 ? "=" : `+${grouped(delta)}`}`;
+    });
+    return chips.join(" · ") + (ahead.length > 3 ? ` 외 ${ahead.length - 3}` : "");
+  }
+  const shared = [];
+  for (const row of rows.filter((candidate) => candidate.today > 0 && candidate.today < candidate.yesterday)) {
+    // 걸음과 걷기는 한 가지로 부릅니다.
+    const name = row.kind.key === "walk" ? "걸음" : row.kind.label;
+    if (!shared.includes(name)) shared.push(name);
+  }
+  if (shared.length) return `어제처럼 오늘도 ${shared.slice(0, 3).join("·")}`;
+  return "어제 하루와 나란히 봅니다";
+}
+
+/**
+ * 어제와 오늘 칸(앱 `DayCompareDetails.cards`) — 칸마다 왼쪽이 어제 하루, 오른쪽이 오늘 지금까지. 기분은 견주지 않고 나란히만 둡니다.
+ * 차례는 루틴·글귀·기분·걸음·할 일·일기·독서입니다.
+ */
+function compareCards(today, yesterday) {
+  const grouped = (value) => Number(value).toLocaleString("ko-KR");
+  const counted = (value, unit) => (value > 0 ? `${value}${unit}` : "");
+  const walkLines = (digest) => digest.walks.map((walk) => ({
+    lead: "🚶",
+    text: `${formatWalkDistance(walk.distanceMeters)} · ${Math.max(1, Math.round((walk.endedAt - walk.startedAt) / 60000))}분`,
+    trail: walkClock(walk.startedAt),
+  }));
+  const moodLines = (digest) => {
+    const logged = digest.moods.map((log) => {
+      const mood = findOption(moodOptions, log.mood);
+      return mood ? { lead: mood.emoji, text: mood.label, trail: moodTime(log) } : null;
+    }).filter(Boolean);
+    if (logged.length) return logged;
+    const mood = findOption(moodOptions, digest.diaryMood);
+    return mood ? [{ lead: mood.emoji, text: mood.label, trail: "일기" }] : [];
+  };
+  const sections = [
+    { label: "루틴", unit: "번", count: (d) => d.counts.routine,
+      lines: (d) => d.routineCounts.map(([title, times]) => ({ lead: "✓", text: title, trail: times > 1 ? `×${times}` : "" })) },
+    { label: "글귀", unit: "개", count: (d) => d.counts.quote, lines: (d) => d.quoteTitles.map((text) => ({ lead: "❝", text })) },
+    { label: "기분", unit: "번", count: () => null, lines: moodLines, mood: true },
+    { label: "걸음", unit: "걸음", count: (d) => d.counts.steps, lines: walkLines, steps: true },
+    { label: "할 일", unit: "개", count: (d) => d.counts.todo, lines: (d) => d.todoTitles.map((text) => ({ lead: "✓", text })) },
+    { label: "일기", unit: "편", count: (d) => d.counts.diary, lines: (d) => d.diaryTitles.map((text) => ({ lead: "✎", text })) },
+    { label: "독서", unit: "권", count: (d) => d.counts.reading, lines: (d) => d.bookTitles.map((text) => ({ lead: "📖", text })) },
+  ];
+  return sections.map((section) => {
+    const column = (digest) => {
+      const value = section.count(digest);
+      const headline = section.mood ? "" : section.steps ? (value === null ? "" : `${grouped(value)}걸음`) : counted(value, section.unit);
+      return { headline, lines: section.lines(digest) };
+    };
+    const before = section.count(yesterday);
+    const now = section.count(today);
+    const y = column(yesterday);
+    const t = column(today);
+    if (!y.headline && !y.lines.length && !t.headline && !t.lines.length) return null;
+    const cell = (value) => (value === null ? "—" : section.steps ? grouped(value) : `${value}${section.unit}`);
+    const summary = section.mood
+      ? "견주지 않고 나란히"
+      : section.steps && before === null && now === null
+        ? `걷기 어제 ${yesterday.walks.length}번 · 오늘 ${today.walks.length}번`
+        : `어제 ${cell(before)} · 오늘 ${cell(now)}`;
+    const gain = !section.mood && before !== null && now !== null && now > before ? `+${grouped(now - before)}` : "";
+    return { label: section.label, summary, gain, yesterday: y, today: t };
+  }).filter(Boolean);
+}
+
+/** 홈 맨 위 띠와, 누르면 펼치는 두 칸. 두 날 모두 한 것이 없으면 두지 않습니다. */
+function dayCompareSection() {
+  const todayDate = todayIso();
+  const today = dayDigestOf(todayDate);
+  const yesterday = dayDigestOf(shiftIso(todayDate, -1));
+  const text = compareStripText(compareRows(today, yesterday));
+  if (text === null) return "";
+  const columnHtml = (column, emptyText) => `
+    <div class="compareColumn">
+      ${column.headline ? `<strong>${escapeHtml(column.headline)}</strong>` : ""}
+      ${column.lines.length
+        ? `<ul>${column.lines.map((line) => `<li><span class="lead">${escapeHtml(line.lead)}</span><span>${escapeHtml(line.text)}</span>${line.trail ? `<span class="muted">${escapeHtml(line.trail)}</span>` : ""}</li>`).join("")}</ul>`
+        : column.headline ? "" : `<p class="muted">${emptyText}</p>`}
+    </div>`;
+  return `
+    <section class="compareStrip">
+      <button type="button" class="stripButton" data-action="toggle-compare" aria-expanded="${state.compareOpen}">
+        <span class="stripLabel">어제보다</span>
+        <span>${escapeHtml(text)}</span>
+        <span class="muted">${state.compareOpen ? "접기 ⌃" : "나란히 보기 ›"}</span>
+      </button>
+      ${state.compareOpen ? `
+        <div class="compareGrid">
+          ${compareCards(today, yesterday).map((card) => `
+            <article class="compareCard${card.gain ? " gained" : ""}">
+              <header>
+                <h3>${escapeHtml(card.label)}</h3>
+                <span class="muted">${escapeHtml(card.summary)}</span>
+                ${card.gain ? `<span class="chip glow">${escapeHtml(card.gain)}</span>` : ""}
+              </header>
+              <div class="compareColumns">
+                <div><span class="dayTag">어제</span>${columnHtml(card.yesterday, "없음")}</div>
+                <div><span class="dayTag today">오늘</span>${columnHtml(card.today, "아직")}</div>
+              </div>
+            </article>`).join("")}
+        </div>` : ""}
+    </section>
+  `;
 }
 
 function renderLibrary() {
@@ -663,6 +949,10 @@ function renderRoutines() {
   const memosByRoutine = groupBy(state.snapshot.routineMemos, "routineId");
   // 루틴은 하루에 밟는 차례가 있습니다. 앱과 같은 줄로 보여야 해서 여기서도 같은 규칙으로 세웁니다.
   const routines = sortedRoutines(state.snapshot.routines);
+  const today = todayIso();
+  const day = routineDayView(today);
+  // 고른 날 하는 루틴만 보입니다. 전체는 모두입니다(앱 루틴 탭과 같게).
+  const shown = day.all ? routines : routines.filter((routine) => routineDays(routine.weekdays).includes(isoWeekdayOf(day.date)));
   app.innerHTML = `
     <section class="grid two">
       <form class="panel" data-form="routine">
@@ -687,6 +977,21 @@ function renderRoutines() {
               ${option("false", "사용 안 함", String(editing.reminderEnabled ?? true))}
             </select>
           </div>
+          <fieldset class="field full weekdayPicker">
+            <legend>하는 요일</legend>
+            <div class="chips">
+              ${routineWeekOrder.map((day) => `
+                <label class="dayToggle">
+                  <input type="checkbox" name="weekdays" value="${day}" ${routineDays(editing.weekdays).includes(day) ? "checked" : ""}>
+                  <span>${weekdayLabels[day % 7]}</span>
+                </label>`).join("")}
+            </div>
+            <p class="hint">하나도 고르지 않으면 매일입니다.</p>
+          </fieldset>
+          <div class="field">
+            <label for="routineTime">시각 (비우면 상시)</label>
+            <input id="routineTime" name="time" type="time" value="${attr(editing.time || "")}">
+          </div>
         </div>
         <div class="actions" style="margin-top:14px">
           <button class="primary" type="submit">${editing.id ? "수정 완료" : "저장"}</button>
@@ -694,15 +999,16 @@ function renderRoutines() {
         </div>
       </form>
       <section>
-        <h2 class="sectionTitle">루틴 ${routines.length}개</h2>
+        ${routineDayRow(today, day)}
+        <h2 class="sectionTitle">${escapeHtml(day.label)} 루틴 ${shown.length}개${shown.length === routines.length ? "" : ` · 전체 ${routines.length}개`}</h2>
         <div class="itemList">
-          ${routines.length
-            ? routines
-                .map((routine, index) =>
-                  routineCard(routine, checksByRoutine, memosByRoutine, index, routines.length),
+          ${shown.length
+            ? shown
+                .map((routine) =>
+                  routineCard(routine, checksByRoutine, memosByRoutine, routines.indexOf(routine), routines.length, day),
                 )
                 .join("")
-            : empty("저장된 루틴이 없습니다.")}
+            : empty(routines.length ? "이날 하는 루틴이 없습니다." : "저장된 루틴이 없습니다.")}
         </div>
       </section>
     </section>
@@ -1363,6 +1669,9 @@ function findOption(options, code) {
 
 function renderBooks() {
   const editing = findById(state.snapshot.books, state.editingBookId) || {};
+  // 같은 책의 독후감을 쓰던 중에 목록만 새로 그리는 것(글귀를 넣은 뒤 등)이면 쓰던 글을 그대로 이어 둡니다.
+  const live = document.querySelector("#bookReview");
+  const keep = live && live.dataset.bookId === String(editing.id || 0) ? live.value : null;
   const quoting = findById(state.snapshot.books, state.quotingBookId);
   const books = state.snapshot.books;
   const reading = books.filter((book) => book.status !== "FINISHED");
@@ -1410,8 +1719,11 @@ function renderBooks() {
             </div>
             <div class="field full">
               <label for="bookReview">독후감 (선택)</label>
-              <textarea id="bookReview" name="review" rows="10" placeholder="읽으며 남기고 싶은 것을 적어 두세요.">${escapeHtml(editing.review)}</textarea>
-              <p class="hint">글 안에서 문장을 끌어 고른 뒤 <strong>고른 문장 글귀로</strong>를 누르면 보관함에 들어갑니다.</p>
+              ${reviewDraftNotice(editing)}
+              <div id="reviewCandidates"></div>
+              <textarea id="bookReview" data-book-id="${editing.id || 0}" name="review" rows="10" placeholder="읽으며 남기고 싶은 것을 적어 두세요.">${escapeHtml(editing.review)}</textarea>
+              <p class="hint">따옴표(“ ”·「 」) 안 문장과 &gt;로 시작한 줄은 위에 글귀 후보로 뜹니다. 글 안에서 문장을 끌어 고른 뒤
+                <strong>고른 문장 글귀로</strong>를 눌러도 보관함에 들어갑니다. 저장하지 않은 글은 이 브라우저에 남아 다시 열 때 되살릴 수 있습니다.</p>
               <div class="actions">
                 <button type="button" data-action="quote-selection" data-id="${editing.id || 0}">고른 문장 글귀로</button>
               </div>
@@ -1422,7 +1734,7 @@ function renderBooks() {
             ${editing.id ? `<button type="button" data-action="cancel-book">취소</button>` : ""}
           </div>
         </form>
-        ${quoting ? bookQuoteForm(quoting) : ""}
+        <div id="bookQuoteSlot">${quoting ? bookQuoteForm(quoting) : ""}</div>
       </div>
       <section>
         ${bookGroup(`읽고 있는 책 ${reading.length}권`, reading, quoteCounts, readingDays)}
@@ -1431,9 +1743,15 @@ function renderBooks() {
       </section>
     </section>
   `;
+  if (keep !== null) {
+    document.querySelector("#bookReview").value = keep;
+    document.querySelector("#reviewDraftNotice")?.remove();
+  }
+  renderReviewCandidates();
 }
 
 function bookQuoteForm(book) {
+  const draft = state.quotingBookId === book.id ? state.quoteDraft : null;
   return `
     <form class="panel" data-form="bookQuote" style="margin-top:16px">
       <h2>글귀 뽑기</h2>
@@ -1442,11 +1760,11 @@ function bookQuoteForm(book) {
       <div class="formGrid">
         <div class="field full">
           <label for="quoteBody">마음에 남은 문장</label>
-          <textarea id="quoteBody" name="body" required></textarea>
+          <textarea id="quoteBody" name="body" required>${escapeHtml(draft?.body || "")}</textarea>
         </div>
         <div class="field">
           <label for="quotePage">쪽 (선택)</label>
-          <input id="quotePage" name="page" type="number" min="0" value="${attr(book.currentPage || "")}">
+          <input id="quotePage" name="page" type="number" min="0" value="${attr((draft ? draft.page : book.currentPage) || "")}">
         </div>
       </div>
       <p class="hint">저자와 제목은 책에서 채웁니다. 적은 쪽이 지금 진도보다 뒤면 진도도 함께 옮깁니다.</p>
@@ -1557,7 +1875,7 @@ function bookCard(book, quoteCount, readingDayCount) {
           <div class="meta">
             <span class="chip">${escapeHtml(book.author || "저자 미상")}</span>
             <span class="chip">${escapeHtml(progressText)}</span>
-            ${quoteCount ? `<span class="chip">뽑은 글귀 ${quoteCount}개</span>` : ""}
+
             ${readingDayCount ? `<span class="chip">읽은 날 ${readingDayCount}일</span>` : ""}
             ${book.review ? `<span class="chip">독후감 ${[...String(book.review)].length}자</span>` : ""}
           </div>
@@ -1569,12 +1887,188 @@ function bookCard(book, quoteCount, readingDayCount) {
       ${ratio === null ? "" : `<div class="bookBar"><span style="width:${Math.round(ratio * 100)}%"></span></div>`}
       ${bookProgressList(book)}
       ${note}
+      ${quoteCount ? `<button type="button" class="linkButton" data-action="toggle-book-quotes" data-id="${book.id}"
+        aria-expanded="${state.openQuotesBookId === book.id}">연결된 글귀 ${quoteCount}개 ${state.openQuotesBookId === book.id ? "⌃" : "›"}</button>` : ""}
+      ${quoteCount && state.openQuotesBookId === book.id ? bookQuoteList(book) : ""}
       <div class="actions">
         <button type="button" data-action="quote-book" data-id="${book.id}">글귀 뽑기</button>
         <button type="button" data-action="edit-book" data-id="${book.id}">수정</button>
         <button class="danger" type="button" data-action="delete-book" data-id="${book.id}">삭제</button>
       </div>
     </article>
+  `;
+}
+
+/**
+ * 이 책에서 뽑은 글귀(앱 1.33.0 "연결된 글귀 N개 ›"). 책은 syncId로 거르므로 제목이 같은 다른 책의 글귀는 섞이지 않습니다.
+ * 쪽 차례(쪽을 모르면 뒤), 같은 쪽이면 먼저 뽑은 것이 위입니다. 고치기는 보관함 폼에서 합니다.
+ */
+function bookQuoteList(book) {
+  const quotes = state.snapshot.items
+    .filter((item) => item.bookSyncId === book.syncId)
+    .sort((a, b) => {
+      const pa = Number(a.bookPage) > 0 ? Number(a.bookPage) : Infinity;
+      const pb = Number(b.bookPage) > 0 ? Number(b.bookPage) : Infinity;
+      return pa - pb || Number(a.createdAt || 0) - Number(b.createdAt || 0);
+    });
+  return `
+    <div class="itemList quoteList">
+      ${quotes.map((quote) => `
+        <div class="item">
+          <p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(quote.body || quote.title)}</p>
+          <div class="actions">
+            ${Number(quote.bookPage) > 0 ? `<span class="chip">${Number(quote.bookPage)}쪽</span>` : ""}
+            <span class="chip">${escapeHtml(labelForType(quote.type))}</span>
+            <button type="button" data-action="edit-book-quote" data-id="${quote.id}">수정</button>
+          </div>
+        </div>`).join("")}
+    </div>
+  `;
+}
+
+/** 글귀 창 자리만 다시 그립니다. 독후감을 쓰던 중이면 폼 전체를 그리면 글이 날아갑니다. */
+function renderQuoteSlot() {
+  const slot = document.querySelector("#bookQuoteSlot");
+  if (!slot) return render();
+  const quoting = findById(state.snapshot.books, state.quotingBookId);
+  slot.innerHTML = quoting ? bookQuoteForm(quoting) : "";
+  slot.querySelector("#quoteBody")?.focus();
+}
+
+/** 보관함 목록 자리(보관함·홈)만 다시 그립니다. 폼에 쓰던 글을 지킵니다. */
+function rerenderContentLists() {
+  if (state.activeTab === "library") renderLibraryListOnly();
+  else render();
+}
+
+/** 앱 `ReviewQuotes`의 진도 머리 줄(`11월 9일 · 120쪽`, 쪽을 모르면 쪽이 빠짐). `BookNotes.entry`와 같은 꼴입니다. */
+const reviewHeader = /^(\d{1,2})월 (\d{1,2})일(?: · (\d+)쪽)?$/;
+
+/** 너무 짧은 따옴표 속 말("좋다")은 후보로 두지 않습니다(앱 `ReviewQuotes.MIN_CANDIDATE_LENGTH`). */
+const minQuoteCandidateLength = 6;
+
+/**
+ * 독후감의 따옴표 속 문장(“…”·"…"·「…」·『…』)과 `>`로 시작한 줄 — 쓴 차례대로, 같은 글은 한 번(앱 `ReviewQuotes.candidates`와 같게).
+ * 쪽은 그 앞에서 가장 가까운 진도 머리 줄의 쪽입니다.
+ */
+function reviewQuoteCandidates(review) {
+  const found = [];
+  for (const pattern of [/“([^”\n]+)”/g, /"([^"\n]+)"/g, /「([^」\n]+)」/g, /『([^』\n]+)』/g]) {
+    for (const match of review.matchAll(pattern)) found.push([match.index, match[1].trim()]);
+  }
+  let offset = 0;
+  for (const rawLine of review.split("\n")) {
+    const match = /^\s*>\s?(.+)$/.exec(rawLine.trimEnd());
+    if (match) found.push([offset, match[1].trim()]);
+    offset += rawLine.length + 1;
+  }
+  const seen = new Set();
+  return found
+    .filter(([, text]) => text.length >= minQuoteCandidateLength)
+    .sort((a, b) => a[0] - b[0])
+    .filter(([, text]) => {
+      const key = normalizedQuote(text);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map(([position, text]) => ({ text, page: reviewPageAt(review, position) }));
+}
+
+/** 이미 뽑은 글귀와 견줄 때의 글 — 따옴표를 떼고 띄어쓰기를 한 칸으로(앱 `ReviewQuotes.normalized`). */
+function normalizedQuote(text) {
+  return String(text).replace(/[“”"「」『』]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function reviewPageAt(review, position) {
+  let page = null;
+  let offset = 0;
+  for (const rawLine of review.split("\n")) {
+    if (offset > position) break;
+    const match = reviewHeader.exec(rawLine.trim());
+    if (match) page = match[3] ? Number(match[3]) : null;
+    offset += rawLine.length + 1;
+  }
+  return page;
+}
+
+/** 독후감 위 후보 칩. 이 책에서 이미 뽑은 글귀에는 ✓입니다. 저장하지 않은 책은 뽑을 수 없어 후보도 없습니다. */
+function renderReviewCandidates() {
+  const box = document.querySelector("#reviewCandidates");
+  const field = document.querySelector("#bookReview");
+  if (!box || !field) return;
+  const book = findById(state.snapshot.books, state.editingBookId);
+  const candidates = book ? reviewQuoteCandidates(field.value) : [];
+  if (!candidates.length) {
+    box.innerHTML = "";
+    return;
+  }
+  const taken = new Set(
+    state.snapshot.items.filter((item) => item.bookSyncId === book.syncId).map((item) => normalizedQuote(item.body || "")),
+  );
+  box.innerHTML = `
+    <div class="chips candidateRow" aria-label="글귀 후보">
+      ${candidates.map((candidate) => {
+        const done = taken.has(normalizedQuote(candidate.text));
+        return `<button type="button" class="chip candidate${done ? " done" : ""}" data-action="quote-candidate" data-id="${book.id}"
+          data-text="${attr(candidate.text)}" data-page="${candidate.page || 0}" title="${done ? "이미 뽑은 글귀" : "글귀 창으로"}">
+          ${done ? "✓ " : ""}${escapeHtml(candidate.text.length > 40 ? `${candidate.text.slice(0, 40)}…` : candidate.text)}${candidate.page ? ` · ${candidate.page}쪽` : ""}
+        </button>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+/**
+ * 저장하지 않은 독후감 지키기(앱 1.28.0은 멈추면 저절로 저장합니다). 웹은 서버에 몰래 쓰지 않고 이 브라우저에만 남겼다가
+ * 다시 열 때 되살릴지 묻습니다 — 다른 기기에서 그 사이 고친 독후감을 웹이 조용히 덮으면 안 됩니다. 저장하면 지웁니다.
+ * 책 하나에 하나, 새 책은 "new"입니다.
+ */
+function reviewDraftKey(bookId) {
+  return `appGoodWordsReviewDraft:${bookId || "new"}`;
+}
+
+function saveReviewDraft(bookId, review) {
+  const book = findById(state.snapshot.books, bookId);
+  try {
+    if (String(review) === String(book?.review || "")) localStorage.removeItem(reviewDraftKey(bookId));
+    else localStorage.setItem(reviewDraftKey(bookId), JSON.stringify({ review, base: book?.review || "", savedAt: Date.now() }));
+  } catch {
+    // 저장소를 못 쓰는 브라우저(사생활 보호 창)에서는 지키지 못할 뿐 쓰기는 됩니다.
+  }
+}
+
+function readReviewDraft(bookId) {
+  try {
+    const draft = JSON.parse(localStorage.getItem(reviewDraftKey(bookId)) || "null");
+    return draft && typeof draft.review === "string" ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearReviewDraft(bookId) {
+  try {
+    localStorage.removeItem(reviewDraftKey(bookId));
+  } catch {
+    // 위와 같습니다.
+  }
+}
+
+/** 남겨 둔 글이 지금 독후감과 다르면 되살릴지 묻는 줄. */
+function reviewDraftNotice(book) {
+  const draft = readReviewDraft(book.id);
+  if (!draft || draft.review === String(book.review || "")) return "";
+  const changedElsewhere = draft.base !== String(book.review || "");
+  return `
+    <div id="reviewDraftNotice" class="pickBox">
+      <p class="hint">저장하지 않은 독후감이 이 브라우저에 남아 있습니다(${escapeHtml(formatDate(draft.savedAt))}).
+        ${changedElsewhere ? "<strong>그 뒤 다른 곳에서 독후감이 바뀌었습니다.</strong> 되살리면 그 글을 덮으니 살펴보고 저장하세요." : ""}</p>
+      <div class="actions">
+        <button type="button" data-action="restore-review-draft">되살리기</button>
+        <button type="button" data-action="discard-review-draft">버리기</button>
+      </div>
+    </div>
   `;
 }
 
@@ -1621,9 +2115,66 @@ function renderSettings() {
         </div>
         <div id="attachmentUsage"></div>
       </div>
+      <div class="panel">
+        <h2>AI 모델</h2>
+        <p class="hint">서버가 부를 수 있는 모델을 봅니다. 어느 모델을 쓸지는 휴대폰 앱 설정 → AI에서 고릅니다 — 여기서는 보기만 합니다.</p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="aiProvider">공급자</label>
+            <select id="aiProvider">
+              ${aiProviders.map((provider) => option(provider.code, provider.label, state.aiProvider)).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" data-action="ai-models-list">모델 목록 받기</button>
+          <button type="button" data-action="ai-models-resolve" title="CLI·Ollama만 — 칸마다 아주 짧게 한 번씩 물어 구독 사용량이 조금 듭니다">지금 답하는 모델 알아보기</button>
+        </div>
+        <div id="aiModels"></div>
+      </div>
     </section>
   `;
   renderAttachmentUsage();
+}
+
+/**
+ * 서버가 부르는 AI 공급자(서버 `aiProviders`의 이름). resolve는 서버 쪽이 모델을 고르는 칸 — CLI 기본(빈 값)과 계열 별칭 —
+ * 만 알아봅니다(앱 1.26.1 "모델 정보 받아오기"와 같은 칸). 열쇠로 부르는 API는 목록의 이름을 그대로 보내 알아볼 것이 없습니다.
+ */
+const aiProviders = [
+  { code: "claude_cli", label: "Claude CLI", resolve: ["", "opus", "sonnet", "haiku"] },
+  { code: "codex_cli", label: "Codex CLI", resolve: [""] },
+  { code: "ollama", label: "Ollama", resolve: [""] },
+  { code: "anthropic", label: "Anthropic API", resolve: null },
+  { code: "openai", label: "OpenAI API", resolve: null },
+];
+
+async function showAiModels(resolve) {
+  const box = document.querySelector("#aiModels");
+  const provider = aiProviders.find((candidate) => candidate.code === state.aiProvider) || aiProviders[0];
+  if (!box) return;
+  if (resolve && !provider.resolve) {
+    box.innerHTML = `<p class="hint">${escapeHtml(provider.label)}는 앱이 목록의 이름을 그대로 보내므로 알아볼 것이 없습니다. 목록을 받아 보세요.</p>`;
+    return;
+  }
+  box.innerHTML = `<p class="hint">${resolve ? "물어보는 중입니다(몇 초 걸립니다)…" : "받는 중…"}</p>`;
+  try {
+    if (resolve) {
+      const result = await api("/api/ai-models/resolve", { method: "POST", body: { provider: provider.code, models: provider.resolve } });
+      box.innerHTML = `<ul class="readingDays">${result.models.map((row) => `
+        <li><strong>${escapeHtml(row.requested ? `${row.requested} 최신` : "CLI 기본")}</strong>
+          <span>${row.model ? escapeHtml(row.model) : `<span class="muted">${escapeHtml(row.error || "알아내지 못했습니다.")}</span>`}</span></li>`).join("")}</ul>`;
+      return;
+    }
+    const result = await api(`/api/ai-models?provider=${encodeURIComponent(provider.code)}`);
+    box.innerHTML = result.models.length
+      ? `<p class="hint">${result.models.length}개 · ${escapeHtml(formatDate(result.fetchedAt))}</p>
+        <ul class="readingDays">${result.models.map((model) => `
+          <li><strong>${escapeHtml(model.label || model.id)}</strong>${model.label && model.label !== model.id ? `<span class="muted">${escapeHtml(model.id)}</span>` : ""}</li>`).join("")}</ul>`
+      : `<p class="hint">${escapeHtml(provider.label)}는 목록을 내주는 길이 없습니다${provider.resolve ? " — '지금 답하는 모델 알아보기'로 별칭이 가리키는 모델을 보세요." : "."}</p>`;
+  } catch (error) {
+    box.innerHTML = `<p class="hint">${escapeHtml(error.message || "받지 못했습니다.")}</p>`;
+  }
 }
 
 /**
@@ -1734,6 +2285,9 @@ async function submitRoutine(form) {
     note: data.get("note"),
     category: data.get("category"),
     reminderEnabled: data.get("reminderEnabled") === "true",
+    // 요일·시각을 함께 보냅니다. 빼면 서버가 있던 값을 지키지만, 웹에서 고칠 길이 없었습니다(1.24.0부터 미뤄 둠).
+    weekdays: data.getAll("weekdays").map(Number),
+    time: data.get("time") || "",
   };
   const id = state.editingRoutineId;
   await api(id ? `/api/routines/${id}` : "/api/routines", {
@@ -1748,11 +2302,12 @@ async function submitRoutine(form) {
 async function submitMemo(form) {
   const data = new FormData(form);
   const routineId = Number(data.get("routineId"));
+  const date = data.get("date") || todayIso();
   await api(`/api/routines/${routineId}/memos`, {
     method: "POST",
-    body: { body: data.get("body") },
+    body: { body: data.get("body"), date },
   });
-  showToast("메모를 저장하고 수행 처리했습니다.");
+  showToast(`${date === todayIso() ? "" : `${routineDayLabel(date)}로 `}메모를 저장하고 수행 처리했습니다.`);
   await loadSnapshot(false);
 }
 
@@ -1831,6 +2386,10 @@ async function submitBook(form) {
     method: id ? "PUT" : "POST",
     body: payload,
   });
+  clearReviewDraft(id || null);
+  // 저장한 글을 다음 새 책 폼에 이어 두지 않게 합니다(renderBooks의 이어 두기).
+  const field = form.querySelector("#bookReview");
+  if (field) field.dataset.bookId = "saved";
   state.editingBookId = null;
   showToast(id ? "책을 수정했습니다." : "책을 저장했습니다.");
   await loadSnapshot(false);
@@ -1844,13 +2403,15 @@ async function submitBookQuote(form) {
     body: { body: data.get("body"), page: Number(data.get("page") || 0) },
   });
   state.quotingBookId = null;
+  state.quoteDraft = null;
   showToast("보관함에 글귀를 넣었습니다.");
+  // 독후감을 쓰던 중이면 폼을 다시 그려도 글은 이 브라우저에 남아 있다가 되살릴 수 있습니다.
   await loadSnapshot(false);
 }
 
 function contentCard(item) {
-  const canConfirm = !personalTypes.includes(item.type);
-  const confirmed = todaySummary().confirmedIds.has(item.id);
+  const canConfirm = readingTypes.includes(item.type);
+  const confirmed = canConfirm && todaySummary().confirmedIds.has(item.id);
   // 최근 것이 위로. 앱 상세 화면과 같은 줄로 보여야 합니다.
   const memos = state.snapshot.contentMemos
     .filter((memo) => memo.contentItemId === item.id)
@@ -1878,9 +2439,11 @@ function contentCard(item) {
       <div class="actions">
         ${canConfirm ? `<button type="button" data-action="confirm" data-id="${item.id}">${confirmed ? "확인 취소" : "오늘 확인"}</button>` : ""}
         ${item.type === "CONCEPT" ? "" : `<button type="button" data-action="make-routine" data-id="${item.id}">루틴으로</button>`}
+        ${item.type === "INBOX" ? `<button type="button" data-action="inbox-review" data-id="${item.id}">독후감에 추가</button>` : ""}
         <button type="button" data-action="edit-content" data-id="${item.id}">수정</button>
         <button class="danger" type="button" data-action="delete-content" data-id="${item.id}">삭제</button>
       </div>
+      ${item.type === "INBOX" && state.reviewingInboxId === item.id ? inboxReviewPicker(item) : ""}
       <form class="formGrid" data-form="contentMemo">
         <input type="hidden" name="contentItemId" value="${item.id}">
         <div class="field full">
@@ -1893,6 +2456,36 @@ function contentCard(item) {
       </form>
       ${memos.length ? `<div class="itemList">${memos.slice(0, 4).map(contentMemoCard).join("")}</div>` : ""}
     </article>
+  `;
+}
+
+/**
+ * 임시저장소 글을 책의 독후감에 붙이는 고르기(앱 1.33.3 직접 분류 → 책 선택과 같은 일). 서버가 독후감 끝에 날짜·쪽 머리 줄과
+ * 함께 붙이고, 원문은 같은 기록 그대로 메모가 되어 책과 이어집니다. 진도는 바꾸지 않습니다.
+ */
+function inboxReviewPicker(item) {
+  const books = [...state.snapshot.books].sort(
+    (a, b) => Number(a.status === "FINISHED") - Number(b.status === "FINISHED") || Number(b.updatedAt || 0) - Number(a.updatedAt || 0),
+  );
+  if (!books.length) {
+    return `<div class="pickBox"><p class="hint">독서 탭에 책을 먼저 담아 주세요.</p>
+      <div class="actions"><button type="button" data-action="cancel-inbox-review">닫기</button></div></div>`;
+  }
+  const preset = books.find((book) => book.syncId === item.bookSyncId) || books[0];
+  return `
+    <div class="pickBox">
+      <div class="field">
+        <label for="inboxReviewBook-${item.id}">어느 책의 독후감에 붙일까요?</label>
+        <select id="inboxReviewBook-${item.id}">
+          ${books.map((book) => option(book.id, `${book.title}${book.status === "FINISHED" ? " (읽은 책)" : ""}`, preset.id)).join("")}
+        </select>
+      </div>
+      <p class="hint">독후감 끝에 오늘 날짜와 함께 붙고, 이 글은 메모로 바뀌어 책과 이어집니다. 진도는 그대로입니다.</p>
+      <div class="actions">
+        <button class="primary" type="button" data-action="confirm-inbox-review" data-id="${item.id}">독후감에 붙이기</button>
+        <button type="button" data-action="cancel-inbox-review">취소</button>
+      </div>
+    </div>
   `;
 }
 
@@ -2000,12 +2593,15 @@ function routineStatsOf(checks, today, weekdays) {
   return { totalChecks: checks.length, doneDays: days.size, currentStreakDays, weekdayDays, topWeekday };
 }
 
-function routineCard(routine, checksByRoutine, memosByRoutine, index, total) {
+function routineCard(routine, checksByRoutine, memosByRoutine, index, total, day) {
   const checks = checksByRoutine.get(routine.id) || [];
   const memos = memosByRoutine.get(routine.id) || [];
-  const todayCount = checks.filter((check) => isToday(check.checkedAt)).length;
+  const dayChecks = checks.filter((check) => dayIso(check.checkedAt) === day.date).sort((a, b) => a.checkedAt - b.checkedAt);
   const stats = routineStatsOf(checks, todayIso(), routine.weekdays);
   const schedule = routineScheduleLabel(routine);
+  // 오늘 뒤 날은 아직 오지 않은 날입니다 — 회수는 0이고 적을 수 없습니다. 지난주 같은 요일의 체크가 비치지 않습니다.
+  const count = day.future ? 0 : dayChecks.length;
+  const last = dayChecks[dayChecks.length - 1];
   return `
     <article class="item">
       <div class="itemHeader">
@@ -2015,7 +2611,7 @@ function routineCard(routine, checksByRoutine, memosByRoutine, index, total) {
             ${schedule ? `<span class="chip">${escapeHtml(schedule)}</span>` : ""}
             ${routine.category ? `<span class="chip">${escapeHtml(routine.category)}</span>` : ""}
             ${routine.sourceContentSyncId ? `<span class="chip">글귀에서 뽑음</span>` : ""}
-            <span class="chip">오늘 ${todayCount}회</span>
+            <span class="chip${count > 0 ? " done" : ""}">${escapeHtml(day.spoken)} ${count}회</span>
             <span class="chip">전체 ${checks.length}회</span>
             ${stats.currentStreakDays > 0 ? `<span class="chip">${stats.currentStreakDays}일 연속</span>` : ""}
             ${stats.doneDays > 0 ? `<span class="chip">실천한 날 ${stats.doneDays}일</span>` : ""}
@@ -2031,24 +2627,94 @@ function routineCard(routine, checksByRoutine, memosByRoutine, index, total) {
             title="뒤로" ${index === total - 1 ? "disabled" : ""}>↓</button>
           <button type="button" data-action="move-routine-bottom" data-id="${routine.id}"
             title="맨 아래로" ${index === total - 1 ? "disabled" : ""}>⤓</button>
-          <button type="button" data-action="check-routine" data-id="${routine.id}">체크</button>
+          <button type="button" data-action="uncheck-routine" data-id="${last ? last.id : 0}"
+            title="${attr(`${day.spoken}의 마지막 체크 거두기`)}" ${day.future || !last ? "disabled" : ""}>−1</button>
+          <button class="primary" type="button" data-action="check-routine" data-id="${routine.id}" data-date="${attr(day.date)}"
+            title="${attr(`${day.spoken}에 수행 +1`)}" ${day.future ? "disabled" : ""}>+1</button>
         </div>
       </div>
       ${routine.note ? `<p>${escapeHtml(routine.note)}</p>` : ""}
       <form class="formGrid" data-form="memo">
         <input type="hidden" name="routineId" value="${routine.id}">
+        <input type="hidden" name="date" value="${attr(day.date)}">
         <div class="field full">
-          <label for="memo-${routine.id}">메모</label>
-          <textarea id="memo-${routine.id}" name="body" required></textarea>
+          <label for="memo-${routine.id}">메모${day.date === todayIso() ? "" : ` (${escapeHtml(day.spoken)}로 적힘)`}</label>
+          <textarea id="memo-${routine.id}" name="body" required ${day.future ? "disabled placeholder=\"오늘 뒤 날에는 적을 수 없습니다.\"" : ""}></textarea>
         </div>
         <div class="actions field full">
-          <button type="submit">메모 저장</button>
+          <button type="submit" ${day.future ? "disabled" : ""}>메모 저장</button>
           <button type="button" data-action="edit-routine" data-id="${routine.id}">수정</button>
           <button class="danger" type="button" data-action="delete-routine" data-id="${routine.id}">삭제</button>
         </div>
       </form>
       ${memos.length ? `<div class="itemList">${memos.slice(0, 4).map(memoCard).join("")}</div>` : ""}
     </article>
+  `;
+}
+
+/** 루틴 고치기 창의 요일 차례 — 월요일부터(앱 `RoutineStatsCalculator.WEEK_ORDER`). ISO 번호입니다. */
+const routineWeekOrder = [1, 2, 3, 4, 5, 6, 7];
+
+/** 요일 줄에서 오늘 앞(과 뒤)에 놓는 날 수. 앱 `RoutineDays.DAYS_AROUND`와 같습니다. */
+const routineDaysAround = 3;
+
+/** 오늘을 가운데 둔 줄에서 [offset]주 떨어진 줄의 첫날(앱 `RoutineDays.rowStart`). */
+function routineRowStart(today, offset) {
+  return shiftIso(today, -routineDaysAround + offset * 7);
+}
+
+/** "16일(월)". 그날을 부르는 말(앱 `RoutineDays.label`). */
+function routineDayLabel(iso) {
+  return `${Number(iso.slice(8, 10))}일(${weekdayLabels[new Date(`${iso}T00:00:00`).getDay()]})`;
+}
+
+/**
+ * 줄 위에 적는 그 줄의 이름(앱 `RoutineDays.rowLabel`) — "오늘 앞뒤 · 11월 19일 ~ 25일", "1주 전 · 11월 12일 ~ 18일".
+ * 해는 오늘과 다를 때만 적고, 줄이 해를 넘기면 끝날에도 붙입니다.
+ */
+function routineRowLabel(rowStart, today) {
+  const weeksAgo = Math.round((new Date(`${routineRowStart(today, 0)}T00:00:00`) - new Date(`${rowStart}T00:00:00`)) / (7 * 86400000));
+  const name = weeksAgo === 0 ? "오늘 앞뒤" : weeksAgo > 0 ? `${weeksAgo}주 전` : `${-weeksAgo}주 뒤`;
+  const end = shiftIso(rowStart, 6);
+  const [sy, sm, sd] = rowStart.split("-").map(Number);
+  const [ey, em, ed] = end.split("-").map(Number);
+  const from = `${sy !== Number(today.slice(0, 4)) ? `${sy}년 ` : ""}${sm}월 ${sd}일`;
+  const to = ey !== sy ? `${ey}년 ${em}월 ${ed}일` : em !== sm ? `${em}월 ${ed}일` : `${ed}일`;
+  return `${name} · ${from} ~ ${to}`;
+}
+
+/** 고른 날. 고른 날이 지금 줄에 없으면(줄을 넘겼으면) 그 줄에서 같은 요일의 날입니다. */
+function routineDayView(today) {
+  if (state.routineDay === "ALL") {
+    return { all: true, date: today, label: "전체", spoken: "오늘", future: false };
+  }
+  const rowStart = routineRowStart(today, state.routineRowOffset);
+  const days = Array.from({ length: 7 }, (_, step) => shiftIso(rowStart, step));
+  let date = state.routineDay && days.includes(state.routineDay) ? state.routineDay : null;
+  if (!date) {
+    const wanted = isoWeekdayOf(state.routineDay || today);
+    date = days.find((candidate) => isoWeekdayOf(candidate) === wanted);
+  }
+  const spoken = date === today ? "오늘" : routineDayLabel(date);
+  return { all: false, date, label: spoken, spoken, future: date > today };
+}
+
+/** ‹ 일곱 날 › 전체. 앞으로는 오늘 가운데 줄까지만 갑니다(앱과 같게). */
+function routineDayRow(today, day) {
+  const rowStart = routineRowStart(today, state.routineRowOffset);
+  const days = Array.from({ length: 7 }, (_, step) => shiftIso(rowStart, step));
+  return `
+    <div class="dayRow" role="group" aria-label="요일 줄">
+      <button type="button" data-action="routine-row-prev" title="이레 앞으로" aria-label="이레 앞으로">‹</button>
+      ${days.map((iso) => `
+        <button type="button" class="dayPill${!day.all && iso === day.date ? " selected" : ""}${iso === today ? " today" : ""}${iso > today ? " future" : ""}"
+          data-action="routine-day" data-date="${attr(iso)}" aria-pressed="${!day.all && iso === day.date}">
+          <span>${weekdayLabels[new Date(`${iso}T00:00:00`).getDay()]}</span><strong>${Number(iso.slice(8, 10))}</strong>
+        </button>`).join("")}
+      <button type="button" data-action="routine-row-next" title="이레 뒤로" aria-label="이레 뒤로" ${state.routineRowOffset >= 0 ? "disabled" : ""}>›</button>
+      <button type="button" class="dayPill all${day.all ? " selected" : ""}" data-action="routine-day" data-date="ALL" aria-pressed="${day.all}">전체</button>
+    </div>
+    <p class="hint">${escapeHtml(routineRowLabel(rowStart, today))}</p>
   `;
 }
 
