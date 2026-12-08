@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,10 +49,7 @@ import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.DayCompareDetails
 import com.codex.appgoodwords.data.DayPair
 import com.codex.appgoodwords.ui.theme.Indigo
-import com.codex.appgoodwords.ui.theme.IndigoSoft
-import com.codex.appgoodwords.ui.theme.Ink
-import com.codex.appgoodwords.ui.theme.InkMuted
-import com.codex.appgoodwords.ui.theme.Surface
+import com.codex.appgoodwords.ui.theme.lightOrDark
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -134,7 +132,11 @@ private fun CompareHeader(pair: DayPair?) {
             .fillMaxWidth()
             .riseIn(index = 0, shadowColor = Indigo.copy(alpha = 0.6f), shape = shape)
             .clip(shape)
-            .aurora(base = Brush.verticalGradient(listOf(IndigoSoft, Surface)))
+            .aurora(
+                base = Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface)
+                )
+            )
             .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
         if (pair == null) {
@@ -145,7 +147,7 @@ private fun CompareHeader(pair: DayPair?) {
                 Text(
                     text = "→",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Indigo.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 DayLabel(
@@ -167,18 +169,25 @@ private fun DayLabel(title: String, date: LocalDate, note: String, modifier: Mod
             text = title,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = if (emphasized) Indigo else InkMuted
+            color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(text = date.format(dayFormat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
-        Text(text = note, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text(
+            text = date.format(dayFormat),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(text = note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** 칸의 빛깔은 홈 하루의 걸음과 같습니다. 기분만 걸음이 아니라 따로 둡니다. */
+@Composable
+@ReadOnlyComposable
 private fun sectionColors(section: CompareSection): StepColors = when (section) {
     CompareSection.ROUTINE -> stepColors(DailyStep.ROUTINE)
     CompareSection.QUOTE -> stepColors(DailyStep.QUOTE)
-    CompareSection.MOOD -> StepColors(accent = Color(0xFFEC4899), soft = Color(0xFFFCE7F3))
+    CompareSection.MOOD -> StepColors(accent = Color(0xFFEC4899), soft = lightOrDark(Color(0xFFFCE7F3), Color(0xFF4A1F36)))
     CompareSection.STEPS -> stepColors(DailyStep.WALK)
     CompareSection.TODO -> stepColors(DailyStep.TODO)
     CompareSection.DIARY -> stepColors(DailyStep.DIARY)

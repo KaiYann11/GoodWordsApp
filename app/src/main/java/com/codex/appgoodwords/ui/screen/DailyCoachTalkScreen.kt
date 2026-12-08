@@ -90,6 +90,8 @@ fun DailyCoachTalkScreen(
     onKeepQuote: () -> Unit = {},
     onKeepRoutine: () -> Unit = {},
     onKeepAction: () -> Unit = {},
+    /** 권한 글귀가 이미 보관함에 있는지. 있으면 담기 단추 대신 "이미 보관함에 있음"을 적습니다(2026-12-09). */
+    isQuoteOwned: (String) -> Boolean = { false },
     /** 새로 온 한마디를 여기서 다 보여 주었습니다. 카드의 반짝임과 홈 탭의 점을 거둡니다. */
     onSeen: () -> Unit = {}
 ) {
@@ -159,7 +161,8 @@ fun DailyCoachTalkScreen(
                                 state = state,
                                 onKeepQuote = onKeepQuote,
                                 onKeepRoutine = onKeepRoutine,
-                                onKeepAction = onKeepAction
+                                onKeepAction = onKeepAction,
+                                isQuoteOwned = isQuoteOwned
                             )
                         }
                         DailyCoachLine.Kind.ANSWER -> CoachBubble(line, animate = animate, onRevealed = { revealed += key }) {
@@ -310,7 +313,8 @@ private fun TipExtras(
     state: DailyCoachState,
     onKeepQuote: () -> Unit,
     onKeepRoutine: () -> Unit,
-    onKeepAction: () -> Unit
+    onKeepAction: () -> Unit,
+    isQuoteOwned: (String) -> Boolean = { false }
 ) {
     if (line.quote.isNotBlank()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -332,7 +336,8 @@ private fun TipExtras(
                     kept = state.quoteKept,
                     keptLabel = "보관함에 담았습니다",
                     tag = coachTalkQuoteTag,
-                    onKeep = onKeepQuote
+                    onKeep = onKeepQuote,
+                    owned = isQuoteOwned(line.quote)
                 )
             }
         }

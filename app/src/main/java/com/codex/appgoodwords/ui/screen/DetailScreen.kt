@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.SubcomposeAsyncImage
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ConceptExplanation
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
@@ -71,6 +72,8 @@ fun DetailScreen(
     onConfirm: (ContentItemEntity) -> Unit,
     onToggleFavorite: (ContentItemEntity) -> Unit,
     modifier: Modifier = Modifier,
+    /** 홈·위젯·알림에 돌아오는 빈도를 바꿉니다(사용자가 정함, 2026-12-09). 읽는 종류에만 칩이 있습니다. */
+    onRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> },
     /** 이 글귀에 달아 둔 메모. 최근 것이 위로 옵니다. */
     memos: List<ContentMemoEntity> = emptyList(),
     onSaveMemo: (String) -> Unit = {},
@@ -426,6 +429,10 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (item.isFavorite) "즐겨찾기 해제" else "즐겨찾기 추가")
+                }
+
+                if (item.type.isReadingContent) {
+                    QuoteRotationRow(rotation = item.rotation, onChange = { rotation -> onRotation(item, rotation) })
                 }
             }
         }

@@ -91,7 +91,9 @@ class AppRepository(
                 lastShownAt = existing?.lastShownAt,
                 lastSurfacedAt = existing?.lastSurfacedAt,
                 showCount = existing?.showCount ?: 0,
-                isFavorite = draft.isFavorite
+                isFavorite = draft.isFavorite,
+                // 고치기 칸에 없는 것이라 있던 그대로 둡니다. 빠지면 고칠 때마다 "그만 보기"가 풀립니다.
+                rotation = existing?.rotation ?: QuoteRotation.NORMAL
             )
         )
     }
@@ -1388,6 +1390,14 @@ class AppRepository(
     }
 
     fun todayRangeMillis(): Pair<Long, Long> = todayRange()
+
+    /** AI가 권한 글귀가 이미 보관함에 있는지([SuggestedQuotes]). 담는 자리에서 두 벌을 막을 때 봅니다. */
+    suspend fun isQuoteOwned(quote: String): Boolean = SuggestedQuotes.isOwned(quote, contentItemDao.getAll())
+
+    /** 글귀가 돌아오는 빈도를 바꿉니다(사용자가 정함, 2026-12-09). 동기화되도록 `updatedAt`도 올립니다. */
+    suspend fun setQuoteRotation(id: Long, rotation: QuoteRotation) {
+        contentItemDao.updateRotation(id, rotation, System.currentTimeMillis())
+    }
 
     suspend fun setFavorite(id: Long, isFavorite: Boolean) {
         contentItemDao.updateFavorite(id, isFavorite, System.currentTimeMillis())

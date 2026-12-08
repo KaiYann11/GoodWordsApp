@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.RoutineEntity
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -99,6 +101,32 @@ class DetailMemoAndRoutineTest {
 
         // 본문을 그대로 넣으면 목록에서 잘려 무엇인지 알 수 없습니다.
         assertEquals("오늘의 기준", made)
+    }
+
+    @Test
+    fun aQuoteCanBeSetToComeBackMoreLessOrNever() {
+        // 보관함 상세의 빈도 줄(사용자가 정함, 2026-12-09). 지금 것이 골라져 있고, 다른 것을 누르면 그것을 넘깁니다.
+        val chosen = mutableListOf<QuoteRotation>()
+        compose.setContent {
+            DetailScreen(
+                item = ContentItemEntity(
+                    id = 7, syncId = "item-1", type = ContentType.QUOTE, title = "오늘의 기준",
+                    body = "행동은 감정이 따라올 때까지 기다리면 늘 늦다.", rotation = QuoteRotation.MORE
+                ),
+                confirmedToday = false,
+                onEdit = {},
+                onDelete = {},
+                onConfirm = {},
+                onToggleFavorite = {},
+                onRotation = { _, rotation -> chosen += rotation }
+            )
+        }
+
+        scrollTo(hasTestTag(quoteRotationChipTag(QuoteRotation.OFF)))
+        compose.onNodeWithTag(quoteRotationChipTag(QuoteRotation.MORE)).assertIsSelected()
+        compose.onNodeWithTag(quoteRotationChipTag(QuoteRotation.OFF)).performClick()
+
+        assertEquals(listOf(QuoteRotation.OFF), chosen)
     }
 
     /** 화면이 LazyColumn이라 아직 안 그려진 자리는 목록을 굴려야 나옵니다. */

@@ -255,6 +255,9 @@ class DailyCoachCoordinator(
         val tip = state.tip
         require(tip != null && tip.quote.isNotBlank()) { "담을 글귀가 없습니다." }
         check(!state.quoteKept) { "이미 담았습니다." }
+        // 보관함에 이미 있는 글귀면 담지 않습니다(사용자가 정함, 2026-12-09). 카드는 단추 대신 "이미 보관함에 있음"을 적지만,
+        // 카드를 그린 뒤에 다른 기기에서 같은 글귀가 들어올 수도 있어 담는 자리에서도 봅니다.
+        check(!repository.isQuoteOwned(tip.quote)) { SuggestedQuotes.OWNED_MESSAGE }
         repository.saveContent(
             ContentDraft(
                 type = ContentType.QUOTE,

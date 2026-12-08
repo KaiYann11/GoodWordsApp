@@ -2,6 +2,8 @@ package com.codex.appgoodwords
 
 import android.app.Application
 import com.codex.appgoodwords.data.AppContainer
+import com.codex.appgoodwords.ui.theme.AppThemeState
+import com.codex.appgoodwords.ui.theme.ThemeMode
 import com.codex.appgoodwords.work.AppNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 
 class AppGoodWordsApplication : Application() {
     val container: AppContainer by lazy {
@@ -36,6 +40,17 @@ class AppGoodWordsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppNotifications.createNotificationChannels(this)
+
+        // 고른 밝기를 첫 화면보다 먼저 읽어 둡니다(사용자가 정함, 2026-12-09). 나중에 읽으면 어둡게 고른 사람에게 첫 화면이
+        // 한 번 밝게 번쩍입니다. 설정 파일 하나를 읽는 일이라 짧습니다.
+        AppThemeState.mode.value = runBlocking {
+            ThemeMode.fromCode(container.settingsStore.themeModeFlow.first())
+        }
+        applicationScope.launch {
+            container.settingsStore.themeModeFlow
+                .map(ThemeMode::fromCode)
+                .collectLatest { AppThemeState.mode.value = it }
+        }
 
         applicationScope.launch {
             container.repository.seedDefaultsIfNeeded()

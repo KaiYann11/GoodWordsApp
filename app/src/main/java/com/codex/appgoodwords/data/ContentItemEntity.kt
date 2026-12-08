@@ -44,5 +44,10 @@ data class ContentItemEntity(
     /** 마지막으로 노출된 시각. 이력을 지워도 노출 순환이 초기화되지 않도록 항목에 직접 둔다. */
     val lastSurfacedAt: Long? = null,
     val showCount: Int = 0,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    /**
+     * 홈·위젯·알림에 얼마나 자주 돌아오는지([QuoteRotation], 사용자가 정함 2026-12-09). 읽는 종류(글귀·링크·영상)에만 뜻이
+     * 있고, 나머지 종류는 늘 보통입니다. 고치기 화면은 이 칸을 모르므로 저장할 때 있던 값을 지킵니다(`saveContentRecord`).
+     */
+    val rotation: QuoteRotation = QuoteRotation.NORMAL
 )

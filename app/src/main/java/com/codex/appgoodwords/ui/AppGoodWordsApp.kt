@@ -12,8 +12,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.codex.appgoodwords.ui.screen.rememberHaptics
+import com.codex.appgoodwords.data.SuggestedQuotes
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.ui.screen.animationsEnabled
 import com.codex.appgoodwords.ui.theme.Motion
+import com.codex.appgoodwords.ui.theme.AppThemeState
 import com.codex.appgoodwords.data.DayComparisons
 import com.codex.appgoodwords.data.ReviewQuotes
 import com.codex.appgoodwords.data.AiTalkStatus
@@ -37,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -190,8 +192,7 @@ private enum class AppTab(
      * 마는 것도 아니라 자꾸 마주치고 되새기는 것입니다. 하단 바의 여섯째입니다.
      */
     GOALS("목표"),
-    /** 할 일은 루틴과 성격이 달라 자리를 나눴습니다. 루틴은 매일 세는 것이고 할 일은 한 번 끝나는 것입니다. */
-    TODO("할 일"),
+    // 할 일은 2026-12-09부터 루틴 탭 안의 둘째 칸입니다(사용자가 정함 — 하단 바를 다섯으로). 제 탭이 없습니다.
     DIARY("일기"),
     ADD("추가"),
     /** 이력은 매일 볼 화면이 아니라 설정 안으로 옮겼습니다. 하단 바에는 없습니다. */
@@ -279,6 +280,9 @@ fun AppGoodWordsApp(
     viewModel: MainViewModel
 ) {
     val allItems by viewModel.allItems.collectAsStateWithLifecycle()
+    // AI가 권한 글귀가 이미 보관함에 있는지 견줄 열쇠(사용자가 정함, 2026-12-09). 보관함이 바뀔 때만 다시 셉니다.
+    val ownedQuoteKeys = remember(allItems) { SuggestedQuotes.keysOf(allItems) }
+    val isQuoteOwned: (String) -> Boolean = remember(ownedQuoteKeys) { { quote -> SuggestedQuotes.isOwned(quote, ownedQuoteKeys) } }
     val aiSortStates by viewModel.aiSortStates.collectAsStateWithLifecycle()
     val historyEvents by viewModel.historyEvents.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -317,6 +321,8 @@ fun AppGoodWordsApp(
     val healthConnection by viewModel.healthConnection.collectAsStateWithLifecycle()
     val openWalkRequest by viewModel.openWalkRequest.collectAsStateWithLifecycle()
     val openRoutineRequest by viewModel.openRoutineRequest.collectAsStateWithLifecycle()
+    val openTodoRequest by viewModel.openTodoRequest.collectAsStateWithLifecycle()
+    val themeMode by AppThemeState.mode.collectAsStateWithLifecycle()
     val openedDayDigest by viewModel.openedDayDigest.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val feedbackNotes by viewModel.feedbackNotes.collectAsStateWithLifecycle()
@@ -697,6 +703,32 @@ fun AppGoodWordsApp(
     }
 
     /**
+     * 글귀 빈도를 바꿉니다(사용자가 정함, 2026-12-09). 홈 카드의 ⋯와 보관함 상세가 함께 씁니다. 그만 보기에는 되돌리기를 답니다.
+     */
+    fun changeQuoteRotation(item: ContentItemEntity, rotation: QuoteRotation) {
+        coroutineScope.launch {
+            val result = viewModel.setQuoteRotation(item, rotation)
+            val change = result.getOrNull()
+            if (change == null) {
+                snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "빈도를 바꾸지 못했습니다.")
+                return@launch
+            }
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val action = snackbarHostState.showSnackbar(
+                message = change.message,
+                actionLabel = "되돌리기".takeIf { change.canUndo },
+                duration = SnackbarDuration.Short
+            )
+            if (action == SnackbarResult.ActionPerformed) {
+                val undone = viewModel.undoQuoteRotation(change)
+                snackbarHostState.showSnackbar(
+                    if (undone.isSuccess) "되돌렸습니다." else undone.exceptionOrNull()?.message ?: "되돌리지 못했습니다."
+                )
+            }
+        }
+    }
+
+    /**
      * 홈 글귀를 왼쪽으로 민 것(사용자가 정함, 2026-11-18). 아래에 되돌리기를 4초쯤 띄웁니다 — 밀고 나면 앞 글귀가 홈에서
      * 사라져 거기서는 읽음을 거둘 수 없습니다. 연달아 밀면 앞의 알림은 거두고 마지막 한 번만 되돌립니다.
      */
@@ -899,6 +931,13 @@ fun AppGoodWordsApp(
             if (currentTab != AppTab.DAY_CLOSE) navStack = listOf(tabRoute(AppTab.HOME), tabRoute(AppTab.DAY_CLOSE))
             viewModel.consumeOpenDayCloseRequest()
         }
+    }
+
+    // 할 일 알람을 눌러 왔으면 루틴 탭 안 할 일 칸의 그 할 일로(2026-12-09). 뒤로 가면 홈입니다 — 루틴 알람과 같습니다.
+    LaunchedEffect(openTodoRequest) {
+        val todoId = openTodoRequest ?: return@LaunchedEffect
+        navStack = listOf(tabRoute(AppTab.HOME), focusRoute(SearchKind.TODO, todoId))
+        viewModel.consumeOpenTodoRequest()
     }
 
     // 루틴 알람을 눌러 왔으면 루틴 탭의 그 루틴으로. 검색에서 고른 것처럼 그 자리로 굴려 주고 잠깐 강조합니다. 뒤로 가면 홈입니다.
@@ -1192,8 +1231,8 @@ fun AppGoodWordsApp(
                         // 읽기 쉬운데, +만 혼자 "무엇을 할지"여서 성격이 달랐습니다.
                         // 지금은 보관함의 글귀 화면 안에 있습니다.
                         // 설정은 매일 쓰는 것이 아니라 위쪽 톱니로 옮겼습니다. 하단 바는 매일
-                        // 들르는 다섯 곳만 남깁니다.
-                        listOf(AppTab.HOME, AppTab.LIBRARY, AppTab.ROUTINE, AppTab.GOALS, AppTab.TODO, AppTab.DIARY)
+                        // 들르는 다섯 곳만 남깁니다 — 할 일은 루틴 탭 안의 칸입니다(사용자가 정함, 2026-12-09).
+                        listOf(AppTab.HOME, AppTab.LIBRARY, AppTab.ROUTINE, AppTab.GOALS, AppTab.DIARY)
                             .forEach { tab ->
                                 val selected = currentTab == tab
                                 // 새 한마디가 와 있는데 다른 탭에 있으면 홈에 점을 답니다(메신저 앱의 읽지 않은 표시처럼).
@@ -1241,7 +1280,6 @@ fun AppGoodWordsApp(
                                                 AppTab.ROUTINE -> Icons.Outlined.CheckCircle
                                                 AppTab.GOALS, AppTab.GOAL_DETAIL -> Icons.Outlined.Explore
                                                 AppTab.HAPPY_DETAIL -> Icons.AutoMirrored.Outlined.LibraryBooks
-                                                AppTab.TODO -> Icons.AutoMirrored.Outlined.ListAlt
                                                 AppTab.DIARY -> Icons.Outlined.EditNote
                                                 AppTab.ADD -> Icons.Outlined.Add
                                                 AppTab.HISTORY -> Icons.Outlined.History
@@ -1372,7 +1410,8 @@ fun AppGoodWordsApp(
                         },
                         onToggleFavorite = { item ->
                             viewModel.toggleFavorite(item.id, !item.isFavorite)
-                        }
+                        },
+                        onRotation = { item, rotation -> changeQuoteRotation(item, rotation) }
                     )
                 } else {
                     when (currentTab) {
@@ -1388,6 +1427,7 @@ fun AppGoodWordsApp(
                             quotesReadToday = confirmedTodayIds.size,
                             onConfirmQuote = { item -> confirmHomeQuote(item) },
                             onNextQuote = { viewModel.nextHomeQuote() },
+                            onQuoteRotation = { item, rotation -> changeQuoteRotation(item, rotation) },
                             onSwipeQuote = { item -> swipeHomeQuote(item) },
                             onOpenQuote = { item -> openItemDetail(AppTab.HOME, item.id) },
                             onAddQuote = { openFreshAddForm() },
@@ -1400,7 +1440,8 @@ fun AppGoodWordsApp(
                                 when (step) {
                                     DailyStep.QUOTE -> selectTab(AppTab.LIBRARY)
                                     DailyStep.ROUTINE -> selectTab(AppTab.ROUTINE)
-                                    DailyStep.TODO -> selectTab(AppTab.TODO)
+                                    // 할 일은 루틴 탭 안의 칸이라 그 칸을 짚어 엽니다(번호 0은 아무 줄도 짚지 않습니다).
+                                    DailyStep.TODO -> navStack = listOf(focusRoute(SearchKind.TODO, 0L))
                                     DailyStep.DIARY -> selectTab(AppTab.DIARY)
                                     // 보관함 안의 독서 탭까지 데려갑니다. 보관함만 열면 글귀 탭이 나옵니다.
                                     DailyStep.READING -> {
@@ -1448,6 +1489,7 @@ fun AppGoodWordsApp(
                             ).takeIf { aiFeedbackSettings.coachRunsInBackground && coachFingerprint.isNotBlank() },
                             onOpenRoutines = { selectTab(AppTab.ROUTINE) },
                             onRefreshCoach = { viewModel.refreshDailyCoach(force = true) },
+                            isQuoteOwned = isQuoteOwned,
                             onKeepCoachQuote = {
                                 coroutineScope.launch {
                                     val result = viewModel.keepCoachQuote()
@@ -1755,9 +1797,65 @@ fun AppGoodWordsApp(
                                 SearchKind.NOT_TO_DO -> RoutineTab.NOT_TO_DO
                                 SearchKind.PRINCIPLE -> RoutineTab.PRINCIPLE
                                 SearchKind.ROUTINE -> RoutineTab.ROUTINE
+                                SearchKind.TODO -> RoutineTab.TODO
                                 else -> null
                             },
                             requestKey = navStack.last(),
+                            todoContent = {
+                                TodoScreen(
+                                    todos = todos,
+                                    focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.TODO },
+                                    today = LocalDate.now(),
+                                    canScheduleExactAlarms = canScheduleExactAlarms,
+                                    // 동기화로 서버에 올라간 사진은 주소와 키가 있어야 받아 옵니다.
+                                    serverUrl = serverSyncSettings.serverUrl,
+                                    apiKey = serverSyncSettings.apiKey,
+                                    onSaveTodo = { draft ->
+                                        coroutineScope.launch {
+                                            val result = viewModel.saveTodo(draft)
+                                            result.exceptionOrNull()?.let { failure ->
+                                                snackbarHostState.showSnackbar(
+                                                    failure.message ?: "할 일을 저장하지 못했습니다."
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onToggleDone = { id ->
+                                        coroutineScope.launch {
+                                            // 반복하는 할 일을 끝내 다음 회차가 생겼으면 그 날과 되돌리기를 4초쯤 띄웁니다(사용자가 정함,
+                                            // 2026-11-19). 되돌리면 끝냄과 다음 회차를 함께 거둡니다.
+                                            val toggle = viewModel.toggleTodoDone(id).getOrNull() ?: return@launch
+                                            val next = toggle.next ?: return@launch
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val action = snackbarHostState.showSnackbar(
+                                                message = TodoRepeats.nextMessage(next),
+                                                actionLabel = "되돌리기",
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (action == SnackbarResult.ActionPerformed) {
+                                                val undone = viewModel.undoTodoRepeat(toggle).getOrDefault(false)
+                                                snackbarHostState.showSnackbar(
+                                                    if (undone) "끝냄과 다음 회차를 거뒀습니다." else "되돌리지 못했습니다."
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDeleteTodo = { id ->
+                                        coroutineScope.launch {
+                                            val result = viewModel.deleteTodo(id)
+                                            val message = if (result.isSuccess) {
+                                                "할 일을 지웠습니다."
+                                            } else {
+                                                result.exceptionOrNull()?.message ?: "할 일을 지우지 못했습니다."
+                                            }
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    },
+                                    onOpenExactAlarmSettings = {
+                                        viewModel.exactAlarmSettingsIntent()?.let(context::startActivity)
+                                    }
+                                )
+                            },
                             notToDoContent = {
                                 NotToDoScreen(
                                     items = allItems,
@@ -1869,61 +1967,6 @@ fun AppGoodWordsApp(
                                 )
 
                             }
-                        )
-
-                        AppTab.TODO -> TodoScreen(
-                            modifier = Modifier.padding(innerPadding),
-                                    todos = todos,
-                                    focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.TODO },
-                                    today = LocalDate.now(),
-                                    canScheduleExactAlarms = canScheduleExactAlarms,
-                                    // 동기화로 서버에 올라간 사진은 주소와 키가 있어야 받아 옵니다.
-                                    serverUrl = serverSyncSettings.serverUrl,
-                                    apiKey = serverSyncSettings.apiKey,
-                                    onSaveTodo = { draft ->
-                                        coroutineScope.launch {
-                                            val result = viewModel.saveTodo(draft)
-                                            result.exceptionOrNull()?.let { failure ->
-                                                snackbarHostState.showSnackbar(
-                                                    failure.message ?: "할 일을 저장하지 못했습니다."
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onToggleDone = { id ->
-                                        coroutineScope.launch {
-                                            // 반복하는 할 일을 끝내 다음 회차가 생겼으면 그 날과 되돌리기를 4초쯤 띄웁니다(사용자가 정함,
-                                            // 2026-11-19). 되돌리면 끝냄과 다음 회차를 함께 거둡니다.
-                                            val toggle = viewModel.toggleTodoDone(id).getOrNull() ?: return@launch
-                                            val next = toggle.next ?: return@launch
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            val action = snackbarHostState.showSnackbar(
-                                                message = TodoRepeats.nextMessage(next),
-                                                actionLabel = "되돌리기",
-                                                duration = SnackbarDuration.Short
-                                            )
-                                            if (action == SnackbarResult.ActionPerformed) {
-                                                val undone = viewModel.undoTodoRepeat(toggle).getOrDefault(false)
-                                                snackbarHostState.showSnackbar(
-                                                    if (undone) "끝냄과 다음 회차를 거뒀습니다." else "되돌리지 못했습니다."
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onDeleteTodo = { id ->
-                                        coroutineScope.launch {
-                                            val result = viewModel.deleteTodo(id)
-                                            val message = if (result.isSuccess) {
-                                                "할 일을 지웠습니다."
-                                            } else {
-                                                result.exceptionOrNull()?.message ?: "할 일을 지우지 못했습니다."
-                                            }
-                                            snackbarHostState.showSnackbar(message)
-                                        }
-                                    },
-                                    onOpenExactAlarmSettings = {
-                                        viewModel.exactAlarmSettingsIntent()?.let(context::startActivity)
-                                    }
                         )
 
                         AppTab.DIARY -> DiaryScreen(
@@ -2265,6 +2308,7 @@ fun AppGoodWordsApp(
                                     )
                                 }
                             },
+                            isQuoteOwned = isQuoteOwned,
                             onKeepQuote = { report ->
                                 coroutineScope.launch {
                                     val result = viewModel.keepSuggestedQuote(report)
@@ -2352,6 +2396,7 @@ fun AppGoodWordsApp(
                                 }
                             },
                             // 지금 한마디의 담기는 카드와 같은 길입니다. 한쪽에서 담으면 다른 쪽 버튼도 거둡니다.
+                            isQuoteOwned = isQuoteOwned,
                             onKeepQuote = {
                                 coroutineScope.launch {
                                     val result = viewModel.keepCoachQuote()
@@ -2548,6 +2593,8 @@ fun AppGoodWordsApp(
                                 if (enabled) viewModel.setDiaryLockEnabled(true)
                                 else unlockDiary { viewModel.setDiaryLockEnabled(false) }
                             },
+                            themeMode = themeMode,
+                            onThemeModeChanged = viewModel::setThemeMode,
                             aiFeedbackSettings = aiFeedbackSettings,
                             onAiFeedbackSettingsChanged = { updated -> viewModel.updateAiFeedbackSettings(updated) },
                             aiModelLists = aiModelLists,
@@ -2797,22 +2844,36 @@ private fun editRoute(returnTab: AppTab, itemId: Long): String = "edit:${returnT
 /** 검색 결과로 가는 길. 어느 탭인지는 종류가 정합니다. */
 private fun focusRoute(kind: SearchKind, id: Long): String = "focus:${kind.name}:$id"
 
-/** 그 종류를 어디서 보는지. 할 일과 루틴은 같은 탭 안에서 나뉩니다. */
+/** 그 종류를 어디서 보는지. 할 일·하지 않을 일·원칙은 루틴 탭 안의 칸입니다. */
 private fun tabOf(kind: SearchKind): AppTab = when (kind) {
     SearchKind.QUOTE, SearchKind.MEMO, SearchKind.INBOX, SearchKind.CONCEPT -> AppTab.LIBRARY
     SearchKind.HAPPY_MOMENT, SearchKind.LIKE -> AppTab.LIBRARY
     SearchKind.BOOK -> AppTab.LIBRARY
     SearchKind.DIARY -> AppTab.DIARY
-    SearchKind.TODO -> AppTab.TODO
+    SearchKind.TODO -> AppTab.ROUTINE
     SearchKind.ROUTINE, SearchKind.NOT_TO_DO, SearchKind.PRINCIPLE -> AppTab.ROUTINE
     SearchKind.GOAL -> AppTab.GOALS
     SearchKind.GROWTH -> AppTab.GROWTH
 }
 
+/**
+ * 길에 적힌 탭 이름. 1.33.x까지 있던 할 일 탭(`TODO`)은 루틴 탭으로, 모르는 이름은 홈으로 읽습니다 — 저장된 화면 상태가
+ * 새 판에서 돌아와도 앱이 죽지 않게 합니다.
+ */
+private fun savedTab(name: String): AppTab = when (name) {
+    "TODO" -> AppTab.ROUTINE
+    else -> AppTab.entries.firstOrNull { it.name == name } ?: AppTab.HOME
+}
+
 private fun parseRoute(route: String): AppDestination {
     val parts = route.split(":")
     return when (parts.firstOrNull()) {
-        "tab" -> AppDestination(tab = AppTab.valueOf(parts[1]))
+        "tab" -> if (parts[1] == "TODO") {
+            // 1.33.x까지 있던 할 일 탭. 그때 저장된 화면 상태가 돌아와도 루틴 탭의 할 일 칸으로 엽니다.
+            AppDestination(tab = AppTab.ROUTINE, focusKind = SearchKind.TODO, focusId = 0L)
+        } else {
+            AppDestination(tab = savedTab(parts[1]))
+        }
         "add" -> AppDestination(
             tab = AppTab.ADD,
             // 모르는 이름이 와도 담는 길을 막지 않습니다. 그때는 예전처럼 알아서 정합니다.
@@ -2827,7 +2888,7 @@ private fun parseRoute(route: String): AppDestination {
             )
         }
         "detail" -> AppDestination(
-            tab = AppTab.valueOf(parts[1]),
+            tab = savedTab(parts[1]),
             selectedItemId = parts.getOrNull(2)?.toLongOrNull()
         )
         "review" -> AppDestination(
@@ -2857,7 +2918,7 @@ private fun parseRoute(route: String): AppDestination {
         "edit" -> AppDestination(
             tab = AppTab.ADD,
             editingItemId = parts.getOrNull(2)?.toLongOrNull(),
-            returnTabAfterEdit = AppTab.valueOf(parts[1])
+            returnTabAfterEdit = savedTab(parts[1])
         )
         else -> AppDestination(tab = AppTab.HOME)
     }

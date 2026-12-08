@@ -475,6 +475,8 @@ const personalTypes = ["INBOX", "MEMO", "NOT_TO_DO", "CONCEPT", "PRINCIPLE", "VI
  * 아이디어는 1.33.4부터 읽음을 세지 않습니다(사용자가 정함, 2026-12-07). 지난 읽음 기록은 남겨 둡니다.
  */
 const readingTypes = ["QUOTE", "LINK", "VIDEO"];
+// 글귀가 돌아오는 빈도(앱 QuoteRotation). 보통은 적지 않습니다 — 고르는 것은 앱에서(사용자가 정함, 2026-12-09).
+const rotationLabels = { MORE: "더 자주", LESS: "덜 자주", OFF: "그만 보기" };
 
 /** 제 탭에서만 보는 기준. 보관함·홈의 목록에 섞이면 담아 둔 글귀가 밀려납니다. */
 const ruleTypes = ["NOT_TO_DO", "PRINCIPLE"];
@@ -2428,6 +2430,7 @@ function contentCard(item) {
             ${item.category ? `<span class="chip">${escapeHtml(item.category)}</span>` : ""}
             ${item.isFavorite ? `<span class="chip favorite">즐겨찾기</span>` : ""}
             ${confirmed ? `<span class="chip">오늘 확인</span>` : ""}
+            ${canConfirm && rotationLabels[item.rotation] ? `<span class="chip">${rotationLabels[item.rotation]}</span>` : ""}
           </div>
         </div>
         <button type="button" data-action="favorite" data-id="${item.id}" title="즐겨찾기">${item.isFavorite ? "★" : "☆"}</button>

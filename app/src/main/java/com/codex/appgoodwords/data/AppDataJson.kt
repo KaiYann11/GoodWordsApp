@@ -67,7 +67,7 @@ object AppDataJson {
     // 29는 루틴의 요일·시각(2026-11-17), 28은 할 일의 사진(2026-11-15), 27은 행복한 순간·좋아하는 것과 기록끼리 이은 줄(2026-11-12),
     // 26은 목표에 들인 시간(2026-11-08), 25는 걸음 수·걷기(2026-11-07), 24는 같은 날 기분을 합쳐 지우는 옛 앱과 가르려고
     // 올렸습니다(2026-10-29).
-    const val schemaVersion: Int = 30
+    const val schemaVersion: Int = 31
 
     fun toJson(snapshot: AppDataSnapshot): JSONObject = JSONObject()
         .put("appName", "오늘의 글귀")
@@ -705,6 +705,7 @@ object AppDataJson {
         .put("lastShownAtText", lastShownAt?.let(::formatTimestamp) ?: JSONObject.NULL)
         .put("showCount", showCount)
         .put("isFavorite", isFavorite)
+        .put("rotation", rotation.name)
 
     private fun ExposureEventEntity.toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -816,7 +817,9 @@ object AppDataJson {
                         createdAt = item.optLong("createdAt", System.currentTimeMillis()),
                         lastShownAt = item.optNullableLong("lastShownAt"),
                         showCount = item.optInt("showCount", 0),
-                        isFavorite = item.optBoolean("isFavorite", false)
+                        isFavorite = item.optBoolean("isFavorite", false),
+                        // 30까지의 파일에는 없는 칸입니다. 없으면 보통입니다.
+                        rotation = QuoteRotation.fromCode(item.optString("rotation"))
                     )
                 )
             }

@@ -6,6 +6,11 @@ import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codex.appgoodwords.data.AI_CATEGORY
+import com.codex.appgoodwords.data.SuggestedQuotes
+import com.codex.appgoodwords.ui.screen.QuoteRotationChange
+import com.codex.appgoodwords.data.QuoteRotation
+import com.codex.appgoodwords.ui.theme.AppThemeState
+import com.codex.appgoodwords.ui.theme.ThemeMode
 import com.codex.appgoodwords.data.AiFeedbackSettings
 import com.codex.appgoodwords.data.AiModelRefreshState
 import com.codex.appgoodwords.data.AiModelRepository
@@ -943,6 +948,18 @@ class MainViewModel(
         _openRoutineRequest.value = null
     }
 
+    /** 할 일 알람을 눌러 들어왔으면 그 할 일. 루틴 탭 안의 할 일 칸, 그 자리로 데려갑니다. */
+    private val _openTodoRequest = MutableStateFlow<Long?>(null)
+    val openTodoRequest: StateFlow<Long?> = _openTodoRequest.asStateFlow()
+
+    fun handleOpenTodoRequest(todoId: Long) {
+        _openTodoRequest.value = todoId
+    }
+
+    fun consumeOpenTodoRequest() {
+        _openTodoRequest.value = null
+    }
+
     /**
      * Health Connect가 이어져 있는지 보고, 이어져 있으면 걸음 수를 다시 읽습니다(사용자가 정함, 2026-11-07).
      *
@@ -1161,6 +1178,12 @@ class MainViewModel(
         viewModelScope.launch { container.settingsStore.setDiaryLockEnabled(enabled) }
     }
 
+    /** 화면 밝기(사용자가 정함, 2026-12-09). 고르는 즉시 그려지도록 상태부터 바꾸고 저장합니다. */
+    fun setThemeMode(mode: ThemeMode) {
+        AppThemeState.mode.value = mode
+        viewModelScope.launch { container.settingsStore.setThemeMode(mode.name) }
+    }
+
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.settingsStore.setAppLockEnabled(enabled)
@@ -1235,6 +1258,32 @@ class MainViewModel(
                 contentItemId = itemId,
                 trigger = trigger
             )
+        }
+    }
+
+    /**
+     * 글귀가 돌아오는 빈도를 바꿉니다(사용자가 정함, 2026-12-09 — 홈 카드의 ⋯와 보관함 상세의 칩).
+     *
+     * 그만 보기로 바꾼 글귀가 지금의 글귀(홈·위젯·알림이 함께 보는 것)이면 다음 글귀로 넘깁니다 — 그대로 두면 "그만"을 눌렀는데
+     * 홈과 위젯에 계속 남습니다. 돌려준 것으로 [undoQuoteRotation]이 되돌립니다.
+     */
+    suspend fun setQuoteRotation(item: ContentItemEntity, rotation: QuoteRotation): Result<QuoteRotationChange> = runCatching {
+        container.repository.setQuoteRotation(item.id, rotation)
+        val moved = if (rotation == QuoteRotation.OFF && container.settingsStore.getWidgetContentId() == item.id) {
+            val next = pickHomeQuote(ExposureTrigger.MANUAL_REFRESH)
+            next != null && next.id != item.id
+        } else {
+            false
+        }
+        QuoteRotationChange(itemId = item.id, previous = item.rotation, rotation = rotation, moved = moved)
+    }
+
+    /** 바꾼 빈도를 앞 값으로 돌립니다. 그 바꿈으로 다음 글귀로 넘어갔으면 그 글귀를 다시 지금의 글귀로 둡니다(위젯도). */
+    suspend fun undoQuoteRotation(change: QuoteRotationChange): Result<Unit> = runCatching {
+        container.repository.setQuoteRotation(change.itemId, change.previous)
+        if (change.moved) {
+            container.settingsStore.setWidgetContentId(change.itemId)
+            QuoteWidget().updateAll(container.appContext)
         }
     }
 
@@ -1801,6 +1850,8 @@ class MainViewModel(
     /** 추천 글귀를 보관함에 담습니다. 읽고 마는 대신 남겨 두려는 것입니다. */
     suspend fun keepSuggestedQuote(report: GrowthReportEntity): Result<Unit> = runCatching {
         require(report.suggestedQuote.isNotBlank()) { "담을 글귀가 없습니다." }
+        // 보관함에 이미 있는 글귀면 담지 않습니다(사용자가 정함, 2026-12-09 — 화면은 단추 대신 "이미 보관함에 있음"을 적음).
+        check(!container.repository.isQuoteOwned(report.suggestedQuote)) { SuggestedQuotes.OWNED_MESSAGE }
         container.repository.saveContent(
             ContentDraft(
                 type = ContentType.QUOTE,

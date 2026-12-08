@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GoalTimeLogEntity::class,
         RecordLinkEntity::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -50,6 +50,17 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recordLinkDao(): RecordLinkDao
 
     companion object {
+        /**
+         * 글귀가 돌아오는 빈도를 더합니다(사용자가 정함, 2026-12-09 — 더 자주·덜 자주·그만 보기). 다른 표는 건드리지 않습니다.
+         *
+         * 이미 있는 기록은 모두 보통(`NORMAL`)입니다. 칸 이름은 [ContentItemEntity.rotation]과 정확히 같아야 합니다.
+         */
+        val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE content_items ADD COLUMN rotation TEXT NOT NULL DEFAULT 'NORMAL'")
+            }
+        }
+
         /**
          * 할 일에 반복을 더합니다(사용자가 정함, 2026-11-19). 다른 표는 건드리지 않습니다.
          *

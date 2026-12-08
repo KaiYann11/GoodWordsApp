@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ContentType
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -120,6 +121,14 @@ fun ContentItemCard(
                                 text = category,
                                 backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                                 textColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        // 보통이 아닌 빈도만 적습니다(사용자가 정함, 2026-12-09). 그만 본 글귀를 목록에서 알아볼 수 있어야 되돌립니다.
+                        if (item.type.isReadingContent && item.rotation != QuoteRotation.NORMAL) {
+                            CapsuleTag(
+                                text = item.rotation.label,
+                                backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                textColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

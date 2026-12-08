@@ -14,7 +14,7 @@ const appName = "오늘의 글귀";
 // 판정에도 반복이 들어갑니다. 29는 루틴의 요일·시각(2026-11-17), 28은 할 일의 사진(2026-11-15), 27은 행복한 순간·좋아하는 것과
 // 기록끼리 이은 줄(2026-11-12), 26은 목표에 들인 시간(2026-11-08), 25는 걸음 수·걷기(2026-11-07), 24는 같은 날 기분을 합쳐
 // 지우는 옛 앱과 가르려고 올렸습니다(2026-10-29).
-const schemaVersion = 30;
+const schemaVersion = 31;
 /** 한 번에 남길 수 있는 들인 시간(분). 앱 `GoalTime.MAX_MINUTES`와 같다 — 타이머를 잊어도 하루를 넘겨 쌓이지 않게. */
 const maxGoalTimeMinutes = 24 * 60;
 /** 시간 기록에 적은 글(과정)의 길이 한도. 하루치 일기보다 길 까닭이 없다. */
@@ -88,6 +88,8 @@ const personalContentTypes = new Set([
  * 2026-12-07 — 아이디어 목록에서 읽음 기능 제거). 지난 읽음 기록은 지우지 않는다.
  */
 const readingContentTypes = new Set(["QUOTE", "LINK", "VIDEO"]);
+// 글귀가 홈·위젯·알림에 돌아오는 빈도(앱 QuoteRotation, 사용자가 정함 2026-12-09). 모르는 값은 보통으로 둡니다.
+const quoteRotations = new Set(["NORMAL", "MORE", "LESS", "OFF"]);
 /**
  * 이을 수 있는 기록의 종류(앱 `RecordKind`와 같아야 한다). 이름은 삭제 표식의 종류 이름과 같다.
  * 모르는 종류의 줄은 버린다.
@@ -2973,6 +2975,8 @@ function normalizeContent(item) {
     lastShownAt: nullableInteger(item.lastShownAt),
     showCount: integer(item.showCount, 0),
     isFavorite: Boolean(item.isFavorite),
+    // 여기서 빠뜨리면 병합을 한 번 거칠 때마다 "그만 보기"가 풀립니다(형식 31).
+    rotation: normalizeEnum(item.rotation, quoteRotations, "NORMAL"),
   };
 }
 

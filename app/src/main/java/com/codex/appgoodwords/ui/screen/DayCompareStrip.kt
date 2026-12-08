@@ -33,10 +33,12 @@ import androidx.compose.ui.unit.dp
 import com.codex.appgoodwords.data.DayComparisons
 import com.codex.appgoodwords.data.DayStrip
 import com.codex.appgoodwords.ui.theme.Indigo
-import com.codex.appgoodwords.ui.theme.IndigoDeep
 import com.codex.appgoodwords.ui.theme.IndigoSoft
-import com.codex.appgoodwords.ui.theme.Ink
+import com.codex.appgoodwords.ui.theme.LocalDarkTheme
+import com.codex.appgoodwords.ui.theme.IndigoSoftNight
 import com.codex.appgoodwords.ui.theme.VioletSoft
+import com.codex.appgoodwords.ui.theme.VioletSoftNight
+import com.codex.appgoodwords.ui.theme.lightOrDark
 
 internal const val homeCompareStripTag = "home_compare_strip"
 
@@ -60,6 +62,9 @@ fun DayCompareStrip(strip: DayStrip, onOpen: () -> Unit, modifier: Modifier = Mo
         sweep.animateTo(1f, animationSpec = tween(durationMillis = 1_300, easing = FastOutSlowInEasing))
     }
     val shape = MaterialTheme.shapes.medium
+    val band = listOf(lightOrDark(IndigoSoft, IndigoSoftNight), lightOrDark(VioletSoft, VioletSoftNight))
+    // 어두운 바탕에서는 흰 빛줄기가 너무 밝게 튀어 옅게 지나갑니다.
+    val shine = Color.White.copy(alpha = if (LocalDarkTheme.current) 0.18f else 0.6f)
 
     Row(
         modifier = modifier
@@ -67,7 +72,7 @@ fun DayCompareStrip(strip: DayStrip, onOpen: () -> Unit, modifier: Modifier = Mo
             .pressScale(interaction)
             .softShadow(Indigo.copy(alpha = 0.5f), shape, elevation = 8.dp)
             .clip(shape)
-            .background(Brush.horizontalGradient(listOf(IndigoSoft, VioletSoft)))
+            .background(Brush.horizontalGradient(band))
             .drawWithContent {
                 drawContent()
                 val value = sweep.value
@@ -77,7 +82,7 @@ fun DayCompareStrip(strip: DayStrip, onOpen: () -> Unit, modifier: Modifier = Mo
                     val band = size.height * 2f
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.6f), Color.Transparent),
+                            colors = listOf(Color.Transparent, shine, Color.Transparent),
                             start = Offset(x - band, 0f),
                             end = Offset(x + band, size.height)
                         )
@@ -103,14 +108,14 @@ fun DayCompareStrip(strip: DayStrip, onOpen: () -> Unit, modifier: Modifier = Mo
             text = "어제보다",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = IndigoDeep
+            color = MaterialTheme.colorScheme.onPrimaryContainer
         )
         RisingText(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = Ink,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        Text(text = "›", style = MaterialTheme.typography.titleMedium, color = IndigoDeep)
+        Text(text = "›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }

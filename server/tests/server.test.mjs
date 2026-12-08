@@ -796,6 +796,39 @@ describe("콘텐츠 API", () => {
   });
 });
 
+describe("글귀 빈도", () => {
+  // 앱의 더 자주·덜 자주·그만 보기(사용자가 정함, 2026-12-09). 서버가 이 칸을 버리면 동기화마다 "그만 보기"가 풀린다.
+  it("동기화가 빈도를 지키고, 모르는 값은 보통으로 읽는다", async () => {
+    await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ deletions: [] }) });
+    const quote = (syncId, rotation) => ({
+      id: 0, syncId, updatedAt: 1000, type: "QUOTE", title: syncId, body: `본문 ${syncId}`, createdAt: 1000,
+      ...(rotation === undefined ? {} : { rotation }),
+    });
+    const merged = await (
+      await api("/api/sync", {
+        method: "POST",
+        body: emptySnapshot({ items: [quote("q-off", "OFF"), quote("q-more", "MORE"), quote("q-odd", "SOMETIMES"), quote("q-old")] }),
+      })
+    ).json();
+    const bySyncId = Object.fromEntries(merged.items.map((item) => [item.syncId, item.rotation]));
+    assert.deepEqual(bySyncId, { "q-off": "OFF", "q-more": "MORE", "q-odd": "NORMAL", "q-old": "NORMAL" });
+  });
+
+  it("웹에서 글귀를 고쳐도 앱에서 정한 빈도가 그대로다", async () => {
+    await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ deletions: [] }) });
+    const created = await (
+      await api("/api/content", { method: "POST", body: { type: "QUOTE", title: "그만 볼 글귀", body: "본문", rotation: "OFF" } })
+    ).json();
+    assert.equal(created.rotation, "OFF");
+
+    // 웹 고치기 칸에는 빈도가 없다. 보내지 않은 칸은 있던 값을 지켜야 한다.
+    const edited = await (
+      await api(`/api/content/${created.id}`, { method: "PUT", body: { type: "QUOTE", title: "고친 제목", body: "본문" } })
+    ).json();
+    assert.equal(edited.rotation, "OFF");
+  });
+});
+
 describe("루틴 API", () => {
   async function resetServer() {
     await api("/api/snapshot", { method: "PUT", body: emptySnapshot() });
@@ -3372,7 +3405,7 @@ describe("임시저장소와 메모", () => {
     await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ schemaVersion: 20, items }) });
     const stored = await (await api("/api/snapshot")).json();
     // 올린 것이 옛 형식이라도 돌려주는 것은 서버의 형식이다.
-    assert.equal(stored.schemaVersion, 30);
+    assert.equal(stored.schemaVersion, 31);
     assert.deepEqual(new Set(stored.items.map(item => item.type)), new Set(["INBOX", "MEMO", "CONCEPT"]));
   });
 
@@ -3593,7 +3626,7 @@ describe("오늘 기분", () => {
     // 옛 앱과, 29는 루틴의 요일·시각을 버린 채 고쳐 올리는 옛 앱과, 30은 할 일의 반복을 버린 채 고쳐 올리는 옛 앱과
     // 가르려고 올렸습니다.
     const health = await (await api("/api/health")).json();
-    assert.equal(health.schemaVersion, 30);
+    assert.equal(health.schemaVersion, 31);
   });
 
   it("다른 날 기분은 합치지 않는다", async () => {

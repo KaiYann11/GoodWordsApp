@@ -138,6 +138,8 @@ fun GrowthFeedbackScreen(
     /** 여러 편을 한 번에 지웁니다. 한 장씩 지우게 두면 쌓인 것을 치울 방법이 없습니다. */
     onDeleteReports: (List<Long>) -> Unit = {},
     onKeepQuote: (GrowthReportEntity) -> Unit,
+    /** 추천 글귀가 이미 보관함에 있는지. 있으면 담기 단추 대신 "이미 보관함에 있음"을 적습니다(사용자가 정함, 2026-12-09). */
+    isQuoteOwned: (String) -> Boolean = { false },
     onKeepRoutine: (String) -> Unit,
     modifier: Modifier = Modifier,
     /** 보내기 전 미리 보기. null이면 닫힌 상태입니다. */
@@ -404,19 +406,25 @@ fun GrowthFeedbackScreen(
                     report = report,
                     onDelete = { deleting = report.id },
                     onKeepQuote = { onKeepQuote(report) },
-                    onKeepRoutine = onKeepRoutine
+                    onKeepRoutine = onKeepRoutine,
+                    quoteOwned = isQuoteOwned(report.suggestedQuote)
                 )
             }
         }
     }
 }
 
+/** 돌아보기 카드의 추천 글귀 담기 단추와, 이미 있을 때 그 자리에 적는 줄. 시험이 짚습니다. */
+internal const val growthQuoteKeepTag = "growth_quote_keep"
+internal const val growthQuoteOwnedTag = "growth_quote_owned"
+
 @Composable
 private fun GrowthReportCard(
     report: GrowthReportEntity,
     onDelete: () -> Unit,
     onKeepQuote: () -> Unit,
-    onKeepRoutine: (String) -> Unit
+    onKeepRoutine: (String) -> Unit,
+    quoteOwned: Boolean = false
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -468,8 +476,18 @@ private fun GrowthReportCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    OutlinedButton(onClick = onKeepQuote) {
-                        Text("보관함에 담기")
+                    if (quoteOwned) {
+                        // 담은 뒤에도 이 줄이 됩니다 — 전에는 단추가 남아 두 번 누르면 같은 글귀가 두 벌 쌓였습니다.
+                        Text(
+                            text = OWNED_QUOTE_LABEL,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag(growthQuoteOwnedTag)
+                        )
+                    } else {
+                        OutlinedButton(onClick = onKeepQuote, modifier = Modifier.testTag(growthQuoteKeepTag)) {
+                            Text("보관함에 담기")
+                        }
                     }
                 }
             }

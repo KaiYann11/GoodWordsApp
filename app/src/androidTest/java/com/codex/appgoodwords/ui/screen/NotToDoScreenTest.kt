@@ -72,13 +72,14 @@ class NotToDoScreenTest {
         assertEquals(2, attempts)
     }
 
-    @Test fun theThreeTabsRemainSeparateAndSearchCanRequestAnyOne() {
+    @Test fun theFourTabsRemainSeparateAndSearchCanRequestAnyOne() {
         val request = mutableStateOf<RoutineTab?>(null)
         val requestKey = mutableStateOf(0)
         compose.setContent {
             AppGoodWordsTheme {
                 RoutineTabsScreen(
                     routineContent = { Text("실천할 루틴 목록") },
+                    todoContent = { Text("한 번 끝낼 할 일 목록") },
                     notToDoContent = { Text("피할 행동 목록") },
                     principleContent = { Text("지킬 기준 목록") },
                     requestedTab = request.value, requestKey = requestKey.value
@@ -86,16 +87,26 @@ class NotToDoScreenTest {
             }
         }
         compose.onNodeWithText("실천할 루틴 목록").assertIsDisplayed()
+        // 할 일은 루틴 바로 옆 둘째 칸입니다(사용자가 정함, 2026-12-09 — 하단 바의 할 일 탭을 옮김).
+        compose.onNodeWithTag(todoTabTag).performClick()
+        compose.onNodeWithText("한 번 끝낼 할 일 목록").assertIsDisplayed()
+        compose.onNodeWithText("실천할 루틴 목록").assertDoesNotExist()
         compose.onNodeWithTag(notToDoTabTag).performClick()
         compose.onNodeWithText("피할 행동 목록").assertIsDisplayed()
-        compose.onNodeWithText("실천할 루틴 목록").assertDoesNotExist()
+        compose.onNodeWithText("한 번 끝낼 할 일 목록").assertDoesNotExist()
         compose.onNodeWithTag(principleTabTag).performClick()
         compose.onNodeWithText("지킬 기준 목록").assertIsDisplayed()
         compose.onNodeWithText("피할 행동 목록").assertDoesNotExist()
-        // 검색에서 찾아오면 그 탭이 열려야 합니다. 탭만 세 개 두고 데려다주지 않으면
+        // 칸 차례: 루틴 · 할 일 · 하지 않을 일 · 원칙. 네 칸 이름이 모두 한 줄에 보여야 합니다(좁은 화면에서 잘리면 못 누름).
+        assertEquals(listOf(RoutineTab.ROUTINE, RoutineTab.TODO, RoutineTab.NOT_TO_DO, RoutineTab.PRINCIPLE), RoutineTab.entries)
+        RoutineTab.entries.forEach { tab -> compose.onNodeWithTag(tab.tag).assertIsDisplayed() }
+        compose.onNodeWithText("하지 않을 일").assertIsDisplayed()
+        // 검색에서 찾아오면 그 탭이 열려야 합니다. 탭만 네 개 두고 데려다주지 않으면
         // 찾아 놓고도 사용자가 다시 손으로 뒤져야 합니다.
         compose.runOnIdle { request.value = RoutineTab.ROUTINE; requestKey.value++ }
         compose.onNodeWithText("실천할 루틴 목록").assertIsDisplayed()
+        compose.runOnIdle { request.value = RoutineTab.TODO; requestKey.value++ }
+        compose.onNodeWithText("한 번 끝낼 할 일 목록").assertIsDisplayed()
         compose.runOnIdle { request.value = RoutineTab.PRINCIPLE; requestKey.value++ }
         compose.onNodeWithText("지킬 기준 목록").assertIsDisplayed()
         compose.runOnIdle { request.value = RoutineTab.NOT_TO_DO; requestKey.value++ }

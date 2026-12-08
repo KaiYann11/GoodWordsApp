@@ -92,6 +92,8 @@ class SettingsStore(
         val walkGoalSteps = intPreferencesKey("walk_goal_steps")
         /** 하루 마무리를 마친 날(사용자가 정함, 2026-11-19). 이 기기에만 둡니다 — 홈 카드와 알림을 그날은 거둡니다. */
         val dayClosedDate = stringPreferencesKey("day_closed_date")
+        /** 화면 밝기(`ThemeMode` 이름 — 사용자가 정함, 2026-12-09). 이 기기에만 둡니다. 없으면 휴대폰을 따릅니다. */
+        val themeMode = stringPreferencesKey("theme_mode")
         /** 걷기를 하루의 걸음에 한 번 넣었는지([addWalkStepOnce]). 사용자가 뺀 뒤에 다시 넣지 않으려고 둡니다. */
         val walkStepAdded = booleanPreferencesKey("walk_step_added")
         /**
@@ -321,6 +323,17 @@ class SettingsStore(
     suspend fun setDayClosed(date: java.time.LocalDate) {
         context.dataStore.edit { preferences ->
             preferences[Keys.dayClosedDate] = date.toString()
+        }
+    }
+
+    /** 화면 밝기의 이름(`ThemeMode.name`). 빈 글이면 휴대폰을 따릅니다 — 읽는 쪽이 `ThemeMode.fromCode`로 바꿉니다. */
+    val themeModeFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[Keys.themeMode].orEmpty()
+    }
+
+    suspend fun setThemeMode(name: String) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.themeMode] = name
         }
     }
 
