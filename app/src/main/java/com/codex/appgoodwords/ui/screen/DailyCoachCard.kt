@@ -138,6 +138,8 @@ fun DailyCoachCard(
     onOpenRoutines: () -> Unit = {},
     onRefresh: () -> Unit = {},
     onKeepQuote: () -> Unit = {},
+    /** 권한 글귀가 이미 보관함에 있는지. 있으면 담기 단추 대신 "이미 보관함에 있음"을 적습니다. */
+    isQuoteOwned: (String) -> Boolean = { false },
     onKeepRoutine: () -> Unit = {},
     onKeepAction: () -> Unit = {},
     /** 새로 온 한마디를 다 보여 주었습니다. 반짝임과 홈 탭의 점을 거둡니다. */
@@ -293,7 +295,8 @@ fun DailyCoachCard(
                         kept = state.quoteKept,
                         keptLabel = "보관함에 담았습니다",
                         tag = dailyCoachQuoteTag,
-                        onKeep = onKeepQuote
+                        onKeep = onKeepQuote,
+                        owned = isQuoteOwned(tip.quote)
                     )
                 }
             }
@@ -493,6 +496,12 @@ private fun Modifier.glowBorder(progress: Float, alpha: Float, shape: Shape): Mo
         )
     }
 
+/** 권한 글귀가 이미 보관함에 있을 때 담기 단추 대신 적는 말(사용자가 정함, 2026-12-09). */
+internal const val OWNED_QUOTE_LABEL = "이미 보관함에 있음 ✓"
+
+/** 담기 단추 자리에 "이미 보관함에 있음"이 적힌 줄. 시험이 짚습니다. */
+internal fun ownedQuoteTag(keepTag: String): String = keepTag + "_owned"
+
 /** 권해 받은 것 한 줄과 담기 버튼. 대화 화면의 한마디·답도 같은 꼴을 씁니다. */
 @Composable
 internal fun SuggestionRow(
@@ -515,20 +524,32 @@ internal fun SuggestionRow(
     }
 }
 
-/** 담은 뒤에는 버튼을 거두고 담았다고만 적습니다. 두 번 눌러 두 벌이 생기지 않게 합니다. */
+/**
+ * 담은 뒤에는 버튼을 거두고 담았다고만 적습니다. 두 번 눌러 두 벌이 생기지 않게 합니다.
+ *
+ * [owned]는 담기 전부터 보관함에 같은 것이 있는 것입니다(권한 글귀 — 사용자가 정함, 2026-12-09). 그때도 버튼 대신 적기만 합니다.
+ */
 @Composable
 internal fun KeepRow(
     label: String,
     kept: Boolean,
     keptLabel: String,
     tag: String,
-    onKeep: () -> Unit
+    onKeep: () -> Unit,
+    owned: Boolean = false
 ) {
     if (kept) {
         Text(
             text = keptLabel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else if (owned) {
+        Text(
+            text = OWNED_QUOTE_LABEL,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(ownedQuoteTag(tag))
         )
     } else {
         OutlinedButton(onClick = onKeep, modifier = Modifier.testTag(tag)) {

@@ -63,3 +63,30 @@ val PanelCoral = RoseSoft
 val PanelYellow = AmberSoft
 val SoftInk = Ink
 val SoftSlate = InkMuted
+
+/**
+ * 어두운 화면의 색(사용자가 정함, 2026-12-09 — 설정 → 화면에서 시스템 따라가기·밝게·어둡게).
+ *
+ * 밝은 화면의 짜임을 그대로 옮깁니다 — 바탕보다 카드가 한 단 밝아 떠 보이고, 글자는 순백 대신 옅은 회백색입니다
+ * (검은 바탕에 흰 글자는 번져 보입니다). 걸음마다의 색(Mint·Amber…)은 어두운 바탕에서도 읽혀 그대로 쓰고,
+ * 옅은 바탕(…Soft)만 어두운 쪽 짝을 둡니다. 파랑은 어두운 바탕에서 글자로 읽히도록 한 단 밝힙니다.
+ */
+val IndigoNight = Color(0xFF8199FF)
+val IndigoNightDeep = Color(0xFFD5DCFF)
+val IndigoSoftNight = Color(0xFF242C55)
+
+val InkNight = Color(0xFFE8EAF0)
+val InkMutedNight = Color(0xFFA4AAB8)
+val InkFaintNight = Color(0xFF6F7584)
+
+val CanvasNight = Color(0xFF101216)
+val SurfaceNight = Color(0xFF1A1D23)
+val SurfaceSunkenNight = Color(0xFF242830)
+val HairlineNight = Color(0xFF2E333C)
+
+val MintSoftNight = Color(0xFF123B34)
+val AmberSoftNight = Color(0xFF413016)
+val RoseNight = Color(0xFFFF6E75)
+val RoseSoftNight = Color(0xFF47232A)
+val VioletSoftNight = Color(0xFF2F2552)
+val SkySoftNight = Color(0xFF103448)

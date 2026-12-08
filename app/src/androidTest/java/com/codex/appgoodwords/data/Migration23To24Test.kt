@@ -37,6 +37,7 @@ class Migration23To24Test {
             before.openHelper.writableDatabase.execSQL("ALTER TABLE routines DROP COLUMN timeOfDay")
             before.openHelper.writableDatabase.execSQL("ALTER TABLE todos DROP COLUMN repeatRule")
             before.openHelper.writableDatabase.execSQL("ALTER TABLE todos DROP COLUMN repeatedAt")
+            before.openHelper.writableDatabase.execSQL("ALTER TABLE content_items DROP COLUMN rotation")
             before.openHelper.writableDatabase.version = 23
         } finally {
             before.close()
@@ -50,11 +51,12 @@ class Migration23To24Test {
                 AppDatabase.MIGRATION_25_26,
                 AppDatabase.MIGRATION_26_27,
                 AppDatabase.MIGRATION_27_28,
-                AppDatabase.MIGRATION_28_29
+                AppDatabase.MIGRATION_28_29,
+                AppDatabase.MIGRATION_29_30
             )
             .build()
         try {
-            assertEquals(29, after.openHelper.writableDatabase.version)
+            assertEquals(30, after.openHelper.writableDatabase.version)
             // 쓰던 기록이 그대로 있어야 합니다. 비었으면 통째로 지워진 것입니다.
             assertEquals(quote, after.contentItemDao().getById(quote.id))
             assertEquals(1, after.routineDao().getAll().size)

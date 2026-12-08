@@ -38,16 +38,17 @@ class Migration28To29Test {
             // ALTER가 실제로 걸리는 길을 시험하게 됩니다(그러지 않으면 "칸이 이미 있다"로 끝납니다).
             before.openHelper.writableDatabase.execSQL("ALTER TABLE todos DROP COLUMN repeatRule")
             before.openHelper.writableDatabase.execSQL("ALTER TABLE todos DROP COLUMN repeatedAt")
+            before.openHelper.writableDatabase.execSQL("ALTER TABLE content_items DROP COLUMN rotation")
             before.openHelper.writableDatabase.version = 28
         } finally {
             before.close()
         }
 
         val after = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_28_29)
+            .addMigrations(AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
             .build()
         try {
-            assertEquals(29, after.openHelper.writableDatabase.version)
+            assertEquals(30, after.openHelper.writableDatabase.version)
             // 쓰던 할 일이 그대로 있어야 합니다. 비었으면 통째로 지워진 것입니다. 이미 있던 할 일은 한 번뿐입니다.
             val todos = after.todoDao().getAll()
             assertEquals(listOf(todo), todos)

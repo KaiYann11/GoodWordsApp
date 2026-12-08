@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.ReadingCombo
 import com.codex.appgoodwords.ui.theme.Motion
@@ -178,7 +179,9 @@ fun TodayQuoteCard(
     /** 바뀔 때마다 잠깐 테두리를 둘러 어디인지 알려 줍니다(걸음의 "글귀 읽기"를 눌러 왔을 때). 0이면 두르지 않습니다. */
     pulseKey: Int = 0,
     /** 오늘 읽은 글귀 수(보관함 콤보와 같은 수). 이번에 읽어 이정표에 닿으면 잔물결이 크게 번집니다. */
-    readToday: Int = 0
+    readToday: Int = 0,
+    /** 머리의 ⋯에서 고른 빈도(사용자가 정함, 2026-12-09). 그만 보기면 부르는 쪽이 다음 글귀로 넘깁니다. */
+    onRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> }
 ) {
     var lit by remember(pulseKey) { mutableStateOf(pulseKey > 0) }
     LaunchedEffect(pulseKey) {
@@ -333,6 +336,9 @@ fun TodayQuoteCard(
                         )
                         if (shownConfirmed && shown != null) {
                             ReadTodayMark()
+                        }
+                        if (shown != null) {
+                            HomeQuoteRotationMenu(rotation = shown.rotation, onChange = { rotation -> onRotation(shown, rotation) })
                         }
                     }
 

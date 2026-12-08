@@ -52,6 +52,7 @@ object AppNotifications {
     const val extraNotificationTag = "extra_notification_tag"
     /** 루틴 알람. 루틴 탭의 그 루틴으로 데려갑니다. */
     const val extraOpenRoutineId = "extra_open_routine_id"
+    /** 할 일 알람. 루틴 탭 안의 할 일 칸, 그 할 일로 데려갑니다. */
     const val extraTodoId = "extra_todo_id"
     /** 위젯의 적기 버튼. 앱을 열자마자 번뜩인 것 담는 칸을 띄웁니다. */
     const val extraCaptureIdea = "extra_capture_idea"

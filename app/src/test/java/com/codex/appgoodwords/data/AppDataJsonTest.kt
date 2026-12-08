@@ -52,6 +52,22 @@ class AppDataJsonTest {
     }
 
     @Test
+    fun anOlderFileWithoutRotationReadsAsNormalAndUnknownValuesToo() {
+        // 30까지의 파일·서버에는 빈도 칸이 없습니다. 다음 판이 값을 더해도 옛 판은 글귀를 버리지 않고 보통으로 읽습니다.
+        val restored = AppDataJson.fromJsonText(
+            """{"schemaVersion":30,"items":[{"id":1,"syncId":"q-1","type":"QUOTE","title":"t","body":"b"},""" +
+                """{"id":2,"syncId":"q-2","type":"QUOTE","title":"t2","body":"b2","rotation":"SOMETIMES"},""" +
+                """{"id":3,"syncId":"q-3","type":"QUOTE","title":"t3","body":"b3","rotation":"OFF"}]}"""
+        )
+
+        assertEquals(
+            listOf(QuoteRotation.NORMAL, QuoteRotation.NORMAL, QuoteRotation.OFF),
+            restored.items.sortedBy { it.id }.map { it.rotation }
+        )
+        assertEquals("LESS", AppDataJson.toJson(fullSnapshot()).getJSONArray("items").getJSONObject(0).getString("rotation"))
+    }
+
+    @Test
     fun aRoutineGoesOutWithIsoDaysAndAClock() {
         // 서버·웹이 읽는 꼴입니다(요일은 월=1 … 일=7, 시각은 HH:mm, 상시는 빈 글자).
         val payload = AppDataJson.toJson(fullSnapshot())
@@ -320,7 +336,9 @@ class AppDataJsonTest {
                 createdAt = 1_700_000_000_000L,
                 lastShownAt = 1_700_000_500_000L,
                 showCount = 3,
-                isFavorite = true
+                isFavorite = true,
+                // 빈도도 기본값(보통)이 아닌 것으로 채운다(사용자가 정함, 2026-12-09). 빠지면 동기화마다 "그만 보기"가 풀린다.
+                rotation = QuoteRotation.LESS
             )
         ),
         events = listOf(

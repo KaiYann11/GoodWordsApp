@@ -11,6 +11,13 @@ class Converters {
     fun toContentType(value: String): ContentType = ContentType.valueOf(value)
 
     @TypeConverter
+    fun fromQuoteRotation(value: QuoteRotation): String = value.name
+
+    /** 모르는 값은 보통입니다(`valueOf`처럼 던지면 그 글귀가 든 목록 전체를 못 읽습니다). */
+    @TypeConverter
+    fun toQuoteRotation(value: String): QuoteRotation = QuoteRotation.fromCode(value)
+
+    @TypeConverter
     fun fromExposureEventType(value: ExposureEventType): String = value.name
 
     @TypeConverter

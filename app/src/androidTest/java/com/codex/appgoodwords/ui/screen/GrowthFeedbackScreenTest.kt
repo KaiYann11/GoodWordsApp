@@ -116,6 +116,52 @@ class GrowthFeedbackScreenTest {
         compose.onNodeWithTag(growthLastReviewedTag).assertTextContains("살펴볼 때가 됐습니다", substring = true)
     }
 
+    @Test
+    fun aSuggestedQuoteAlreadyInTheLibraryHasNoKeepButton() {
+        // 추천 글귀가 보관함에 이미 있으면 담기 단추 대신 있다고만 적습니다(사용자가 정함, 2026-12-09). 담은 뒤에도 그렇습니다 —
+        // 전에는 단추가 남아 두 번 누르면 같은 글귀가 두 벌 쌓였습니다.
+        val now = System.currentTimeMillis()
+        val owned = report(now).copy(id = 1, syncId = "r-owned", suggestedQuote = "작게 시작하라")
+        compose.setContent {
+            GrowthFeedbackScreen(
+                reports = listOf(owned),
+                running = false,
+                errorMessage = "",
+                onRequest = {},
+                onPreview = {},
+                onDeleteReport = {},
+                onKeepQuote = {},
+                onKeepRoutine = {},
+                isQuoteOwned = { quote -> quote == "작게 시작하라" }
+            )
+        }
+
+        compose.onNodeWithTag(growthQuoteOwnedTag).assertExists()
+        compose.onNodeWithTag(growthQuoteKeepTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewSuggestedQuoteCanStillBeKept() {
+        val now = System.currentTimeMillis()
+        val fresh = report(now).copy(id = 2, syncId = "r-fresh", suggestedQuote = "천천히 꾸준히")
+        compose.setContent {
+            GrowthFeedbackScreen(
+                reports = listOf(fresh),
+                running = false,
+                errorMessage = "",
+                onRequest = {},
+                onPreview = {},
+                onDeleteReport = {},
+                onKeepQuote = {},
+                onKeepRoutine = {},
+                isQuoteOwned = { quote -> quote == "작게 시작하라" }
+            )
+        }
+
+        compose.onNodeWithTag(growthQuoteKeepTag).assertExists()
+        compose.onNodeWithTag(growthQuoteOwnedTag).assertDoesNotExist()
+    }
+
     private fun report(createdAt: Long) = GrowthReportEntity(
         syncId = "r-$createdAt",
         period = ReportPeriod.WEEKLY.name,

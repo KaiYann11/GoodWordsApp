@@ -209,13 +209,78 @@ class ContentRotationTest {
         assertEquals(only, item?.id)
     }
 
+    @Test
+    fun aQuoteSetToStopIsNeverSurfacedButStaysInTheLibrary() = runBlocking {
+        // 그만 보기(사용자가 정함, 2026-12-09)는 홈·위젯·알림이 함께 쓰는 이 고르기에서 빠집니다. 보관함에서는 지우지 않습니다.
+        val stopped = insertItem("그만 볼 글귀", rotation = QuoteRotation.OFF)
+        val kept = insertItem("계속 볼 글귀", lastSurfacedAt = 5_000L)
+
+        repeat(30) {
+            assertEquals(kept, repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.MANUAL_REFRESH)?.id)
+        }
+        assertNotNull(database.contentItemDao().getById(stopped))
+        // 그만 본 것뿐이면 아무것도 고르지 않습니다(빈 카드) — "하나뿐이면 그것이라도"에 걸려 다시 나오면 안 됩니다.
+        database.contentItemDao().updateRotation(kept, QuoteRotation.OFF, 6_000L)
+        assertNull(repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.MANUAL_REFRESH, excludedId = kept))
+    }
+
+    @Test
+    fun moreComesAboutTwiceAsOftenAndLessAboutHalf() = runBlocking {
+        // 후보를 하나로 좁혀 무작위를 빼고, 고른 때를 기준 시각으로 넘겨 한 줄씩 돌립니다. 보통 넷·더 자주 하나·덜 자주 하나.
+        val normal = (1..4).map { index -> insertItem("보통 $index") }
+        val more = insertItem("더 자주", rotation = QuoteRotation.MORE)
+        val less = insertItem("덜 자주", rotation = QuoteRotation.LESS)
+        val stopped = insertItem("그만 보기", rotation = QuoteRotation.OFF)
+        val counts = mutableMapOf<Long, Int>()
+        var now = 10_000L
+        repeat(120) {
+            now += 1_000L
+            val picked = database.contentItemDao().pickLeastRecentlySurfaced(category = "", poolSize = 1, now = now)!!
+            counts[picked.id] = (counts[picked.id] ?: 0) + 1
+            database.contentItemDao().markSurfaced(picked.id, now)
+        }
+        val normalAverage = normal.sumOf { counts[it] ?: 0 } / normal.size.toDouble()
+        val moreCount = counts[more] ?: 0
+        val lessCount = counts[less] ?: 0
+        assertTrue("더 자주가 보통의 두 배쯤이어야 합니다: $moreCount vs $normalAverage", moreCount >= normalAverage * 1.7)
+        assertTrue("덜 자주가 보통의 절반쯤이어야 합니다: $lessCount vs $normalAverage", lessCount in 1..(normalAverage * 0.65).toInt())
+        assertNull("그만 보기는 한 번도 나오면 안 됩니다.", counts[stopped])
+    }
+
+    @Test
+    fun changingTheRotationIsASyncedEdit() = runBlocking {
+        // 바꾼 것이 다음 동기화에 실리려면 updatedAt이 올라야 합니다(빠지면 다른 기기의 옛 사본이 이깁니다).
+        val id = insertItem("글귀")
+        val before = database.contentItemDao().getById(id)!!.updatedAt
+
+        repository.setQuoteRotation(id, QuoteRotation.LESS)
+
+        val after = database.contentItemDao().getById(id)!!
+        assertEquals(QuoteRotation.LESS, after.rotation)
+        assertTrue(after.updatedAt > before)
+    }
+
+    @Test
+    fun editingAQuoteKeepsItsRotation() = runBlocking {
+        // 고치기 화면은 빈도 칸을 모릅니다. 저장할 때 있던 값을 지켜야 고칠 때마다 "그만 보기"가 풀리지 않습니다.
+        val id = insertItem("고칠 글귀", rotation = QuoteRotation.OFF)
+        val item = database.contentItemDao().getById(id)!!
+
+        repository.saveContent(
+            ContentDraft(id = id, type = item.type, title = "고친 제목", body = item.body)
+        )
+
+        assertEquals(QuoteRotation.OFF, database.contentItemDao().getById(id)!!.rotation)
+    }
+
     private suspend fun pick(poolSize: Int): ContentItemEntity? =
         database.contentItemDao().pickLeastRecentlySurfaced(category = "", poolSize = poolSize)
 
     private suspend fun insertItem(
         title: String,
         category: String = "",
-        lastSurfacedAt: Long? = null
+        lastSurfacedAt: Long? = null,
+        rotation: QuoteRotation = QuoteRotation.NORMAL
     ): Long = database.contentItemDao().insert(
         ContentItemEntity(
             type = ContentType.QUOTE,
@@ -223,7 +288,9 @@ class ContentRotationTest {
             body = "본문 $title",
             category = category,
             createdAt = 1_600_000_000_000L,
-            lastSurfacedAt = lastSurfacedAt
+            updatedAt = 1_600_000_000_000L,
+            lastSurfacedAt = lastSurfacedAt,
+            rotation = rotation
         )
     )
 }

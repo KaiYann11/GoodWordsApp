@@ -62,6 +62,10 @@ interface ContentItemDao {
      * 순환이 초기화되므로 항목에 직접 기록한다. showCount는 "확인한 횟수"라 쓸 수 없다.
      * 한 번도 노출되지 않은 항목은 COALESCE로 0이 되어 가장 먼저 뽑힌다.
      *
+     * 안 본 시간은 글귀마다 고른 빈도([QuoteRotation.weight])를 곱해 견준다(사용자가 정함, 2026-12-09). 더 자주(4)는 안 본 지
+     * 절반만 지나도 보통(2)과 같은 차례가 되어 대략 두 배 자주, 덜 자주(1)는 두 배를 기다려 대략 절반만 돌아온다. 그만 보기는
+     * 후보에서 뺀다 — 홈·위젯·알림 모두 이 고르기 하나를 거치므로 한곳에서 빠진다. 곱하는 값은 [QuoteRotation.weight]와 같아야 한다.
+     *
      * 정리된 글귀·링크·영상만 고른다. 임시저장소·메모·아이디어를 포함하면
      * 아직 정리하지 않은 문장이나 개인 메모가 "오늘의 글귀" 알림에 나온다.
      *
@@ -73,8 +77,10 @@ interface ContentItemDao {
             "SELECT * FROM content_items " +
             "WHERE (:category = '' OR category = :category) " +
             "AND type IN (:included) " +
+            "AND rotation != 'OFF' " +
             "AND id != :excludedId " +
-            "ORDER BY COALESCE(lastSurfacedAt, 0) ASC, showCount ASC " +
+            "ORDER BY (:now - COALESCE(lastSurfacedAt, 0)) * " +
+            "(CASE rotation WHEN 'MORE' THEN 4 WHEN 'LESS' THEN 1 ELSE 2 END) DESC, showCount ASC " +
             "LIMIT :poolSize" +
             ") ORDER BY RANDOM() LIMIT 1"
     )
@@ -83,7 +89,9 @@ interface ContentItemDao {
         poolSize: Int,
         /** 정리된 글귀·링크·영상만 알림과 위젯에 보여 줍니다. */
         included: List<ContentType> = ContentType.readingTypes,
-        excludedId: Long = 0L
+        excludedId: Long = 0L,
+        /** 안 본 시간을 셀 기준 시각. 시험이 정해 줄 수 있습니다. */
+        now: Long = System.currentTimeMillis()
     ): ContentItemEntity?
 
     @Query("UPDATE content_items SET lastSurfacedAt = :surfacedAt WHERE id = :id")
@@ -96,6 +104,9 @@ interface ContentItemDao {
             "updatedAt = :readAt WHERE id = :id"
     )
     suspend fun markRead(id: Long, readAt: Long)
+
+    @Query("UPDATE content_items SET rotation = :rotation, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateRotation(id: Long, rotation: QuoteRotation, updatedAt: Long)
 
     @Query("UPDATE content_items SET isFavorite = :isFavorite, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateFavorite(id: Long, isFavorite: Boolean, updatedAt: Long)

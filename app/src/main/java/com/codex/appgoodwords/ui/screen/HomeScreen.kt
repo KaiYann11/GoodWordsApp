@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.DailyCoachState
 import com.codex.appgoodwords.data.DailyProgress
 import com.codex.appgoodwords.data.DailyStep
@@ -148,6 +149,8 @@ fun HomeScreen(
     /** 읽음. 오늘의 걸음 "글귀 읽기"를 채웁니다. 다시 누르면 거둡니다. */
     onConfirmQuote: (ContentItemEntity) -> Unit = {},
     onNextQuote: () -> Unit = {},
+    /** 홈 글귀의 ⋯에서 고른 빈도(사용자가 정함, 2026-12-09). */
+    onQuoteRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> },
     /** 글귀 카드를 왼쪽으로 밀었습니다 — 안 읽었으면 읽음으로 적고 다음 글귀로 넘깁니다(사용자가 정함, 2026-11-18). */
     onSwipeQuote: (ContentItemEntity) -> Unit = {},
     onOpenQuote: (ContentItemEntity) -> Unit = {},
@@ -204,6 +207,8 @@ fun HomeScreen(
     onOpenRoutines: () -> Unit = {},
     onRefreshCoach: () -> Unit = {},
     onKeepCoachQuote: () -> Unit = {},
+    /** 권한 글귀가 이미 보관함에 있는지(사용자가 정함, 2026-12-09). 한마디 카드가 담기 단추 대신 "이미 보관함에 있음"을 적습니다. */
+    isQuoteOwned: (String) -> Boolean = { false },
     onKeepCoachRoutine: () -> Unit = {},
     onKeepCoachAction: () -> Unit = {},
     /** 새로 온 한마디를 다 보여 주었습니다. */
@@ -295,6 +300,7 @@ fun HomeScreen(
                 onAdd = onAddQuote,
                 pulseKey = quotePulse,
                 readToday = quotesReadToday,
+                onRotation = onQuoteRotation,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
         }
@@ -394,6 +400,7 @@ fun HomeScreen(
                                 onOpenRoutines = onOpenRoutines,
                                 onRefresh = onRefreshCoach,
                                 onKeepQuote = onKeepCoachQuote,
+                                isQuoteOwned = isQuoteOwned,
                                 onKeepRoutine = onKeepCoachRoutine,
                                 onKeepAction = onKeepCoachAction,
                                 onSeen = onCoachSeen,

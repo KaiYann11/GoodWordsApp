@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,6 +34,7 @@ import com.codex.appgoodwords.data.DailyProgress
 import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.FeedbackKind
 import com.codex.appgoodwords.data.FeedbackNote
+import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.StatsCalculator
 import com.codex.appgoodwords.data.StatsSummary
 import java.time.LocalDate
@@ -557,6 +559,31 @@ class HomeScreenTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() &&
             runCatching { compose.onNodeWithTag(tag).assertIsDisplayed() }.isSuccess
 
+    @Test
+    fun theQuoteMenuOffersTheFourPacesAndMarksTheCurrentOne() {
+        // 홈 글귀 머리의 ⋯(사용자가 정함, 2026-12-09). 단추 줄(읽음·다음 글귀)은 그대로 두고 빈도는 메뉴에 접어 둡니다.
+        val chosen = mutableListOf<QuoteRotation>()
+        compose.setContent {
+            homeScreen(
+                quote = HomeQuote(item = quoteItem.copy(rotation = QuoteRotation.LESS), hasCandidates = true),
+                onQuoteRotation = { item, rotation -> assertEquals(quoteItem.id, item.id); chosen += rotation }
+            )
+        }
+
+        compose.onNodeWithTag(homeQuoteMenuTag).performClick()
+        QuoteRotation.entries.forEach { rotation -> compose.onNodeWithTag(homeQuoteRotationTag(rotation)).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("지금 고른 것").assertIsDisplayed()
+        // 지금 것을 다시 누르면 아무것도 바꾸지 않습니다.
+        compose.onNodeWithTag(homeQuoteRotationTag(QuoteRotation.LESS)).performClick()
+        compose.onNodeWithTag(homeQuoteMenuTag).performClick()
+        compose.onNodeWithTag(homeQuoteRotationTag(QuoteRotation.OFF)).performClick()
+
+        assertEquals(listOf(QuoteRotation.OFF), chosen)
+        // 고르면 메뉴가 닫힙니다.
+        compose.onNodeWithTag(homeQuoteRotationTag(QuoteRotation.MORE)).assertDoesNotExist()
+        compose.onNodeWithTag(homeQuoteCardTag).assertIsDisplayed()
+    }
+
     @androidx.compose.runtime.Composable
     private fun homeScreen(
         notes: List<FeedbackNote> = emptyList(),
@@ -568,6 +595,7 @@ class HomeScreenTest {
         onSwipeQuote: (ContentItemEntity) -> Unit = {},
         onOpenQuote: (ContentItemEntity) -> Unit = {},
         onAddQuote: () -> Unit = {},
+        onQuoteRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> },
         dailyLoop: DailyProgress? = null,
         onOpenStep: (DailyStep) -> Unit = {},
         onOpenCapture: () -> Unit = {},
@@ -588,6 +616,7 @@ class HomeScreenTest {
             onSwipeQuote = onSwipeQuote,
             onOpenQuote = onOpenQuote,
             onAddQuote = onAddQuote,
+            onQuoteRotation = onQuoteRotation,
             dailyLoop = dailyLoop,
             onOpenStep = onOpenStep,
             onOpenCapture = onOpenCapture,

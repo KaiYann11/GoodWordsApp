@@ -102,6 +102,26 @@ class DailyCoachCardTest {
     }
 
     @Test
+    fun aQuoteAlreadyInTheLibraryShowsThatInsteadOfTheButton() {
+        // 모델이 "이미 담은 것은 권하지 말라"를 어기고 같은 글귀를 줄 때(사용자가 정함, 2026-12-09). 단추 대신 있다고만 적습니다.
+        var keptQuote = false
+        compose.setContent {
+            DailyCoachCard(
+                state = state(tip = tip(quote = "작게 시작하라", routine = "저녁 스트레칭")),
+                onKeepQuote = { keptQuote = true },
+                isQuoteOwned = { quote -> quote == "작게 시작하라" }
+            )
+        }
+
+        compose.onNodeWithTag(dailyCoachQuoteTag).assertDoesNotExist()
+        compose.onNodeWithTag(ownedQuoteTag(dailyCoachQuoteTag)).assertIsDisplayed()
+        compose.onNodeWithText(OWNED_QUOTE_LABEL).assertIsDisplayed()
+        // 루틴 담기는 그대로입니다 — 글귀만 견줍니다.
+        compose.onNodeWithTag(dailyCoachRoutineTag).assertIsDisplayed()
+        assertTrue(!keptQuote)
+    }
+
+    @Test
     fun whatWasKeptIsNotKeptTwice() {
         // 스치듯 누르는 자리라, 버튼이 남아 있으면 같은 루틴이 두 개 생깁니다.
         compose.setContent {

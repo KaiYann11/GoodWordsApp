@@ -1,19 +1,28 @@
 package com.codex.appgoodwords.ui.screen
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.ui.theme.Amber
 import com.codex.appgoodwords.ui.theme.AmberSoft
+import com.codex.appgoodwords.ui.theme.AmberSoftNight
 import com.codex.appgoodwords.ui.theme.Indigo
 import com.codex.appgoodwords.ui.theme.IndigoSoft
+import com.codex.appgoodwords.ui.theme.IndigoSoftNight
 import com.codex.appgoodwords.ui.theme.Mint
 import com.codex.appgoodwords.ui.theme.MintSoft
+import com.codex.appgoodwords.ui.theme.MintSoftNight
 import com.codex.appgoodwords.ui.theme.Rose
 import com.codex.appgoodwords.ui.theme.RoseSoft
+import com.codex.appgoodwords.ui.theme.RoseSoftNight
 import com.codex.appgoodwords.ui.theme.Sky
 import com.codex.appgoodwords.ui.theme.SkySoft
+import com.codex.appgoodwords.ui.theme.SkySoftNight
 import com.codex.appgoodwords.ui.theme.Violet
 import com.codex.appgoodwords.ui.theme.VioletSoft
+import com.codex.appgoodwords.ui.theme.VioletSoftNight
+import com.codex.appgoodwords.ui.theme.lightOrDark
 
 /**
  * 걸음마다 다른 색.
@@ -26,11 +35,14 @@ import com.codex.appgoodwords.ui.theme.VioletSoft
  */
 data class StepColors(val accent: Color, val soft: Color)
 
+/** 옅은 바탕은 어두운 화면에서 어두운 짝으로 바뀝니다(밝은 바탕을 어두운 화면에 그대로 두면 그 줄만 하얗게 뜹니다). */
+@Composable
+@ReadOnlyComposable
 fun stepColors(step: DailyStep): StepColors = when (step) {
-    DailyStep.QUOTE -> StepColors(Indigo, IndigoSoft)
-    DailyStep.ROUTINE -> StepColors(Mint, MintSoft)
-    DailyStep.TODO -> StepColors(Amber, AmberSoft)
-    DailyStep.READING -> StepColors(Violet, VioletSoft)
-    DailyStep.WALK -> StepColors(Sky, SkySoft)
-    DailyStep.DIARY -> StepColors(Rose, RoseSoft)
+    DailyStep.QUOTE -> StepColors(Indigo, lightOrDark(IndigoSoft, IndigoSoftNight))
+    DailyStep.ROUTINE -> StepColors(Mint, lightOrDark(MintSoft, MintSoftNight))
+    DailyStep.TODO -> StepColors(Amber, lightOrDark(AmberSoft, AmberSoftNight))
+    DailyStep.READING -> StepColors(Violet, lightOrDark(VioletSoft, VioletSoftNight))
+    DailyStep.WALK -> StepColors(Sky, lightOrDark(SkySoft, SkySoftNight))
+    DailyStep.DIARY -> StepColors(Rose, lightOrDark(RoseSoft, RoseSoftNight))
 }

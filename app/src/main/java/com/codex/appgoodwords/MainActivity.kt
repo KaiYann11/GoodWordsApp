@@ -111,6 +111,12 @@ class MainActivity : FragmentActivity() {
             intent?.removeExtra(AppNotifications.extraOpenRoutineId)
             viewModel.handleOpenRoutineRequest(routineId)
         }
+        // 할 일 알람을 누르면 루틴 탭 안의 할 일 칸, 그 할 일로 갑니다(2026-12-09). 전에는 이 값을 읽는 곳이 없어 홈만 열렸습니다.
+        val todoId = intent?.getLongExtra(AppNotifications.extraTodoId, 0L) ?: 0L
+        if (todoId > 0L) {
+            intent?.removeExtra(AppNotifications.extraTodoId)
+            viewModel.handleOpenTodoRequest(todoId)
+        }
         if (contentId > 0L) {
             viewModel.handleOpenItemRequest(
                 itemId = contentId,

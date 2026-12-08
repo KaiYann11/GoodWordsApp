@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -83,6 +84,7 @@ import com.codex.appgoodwords.data.ReportPeriod
 import com.codex.appgoodwords.data.ServerSyncSettings
 import com.codex.appgoodwords.data.SyncBackup
 import com.codex.appgoodwords.data.SyncStatus
+import com.codex.appgoodwords.ui.theme.ThemeMode
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -152,8 +154,13 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     STEPS("오늘의 걸음", Icons.Outlined.Flag),
     SYNC("서버·동기화", Icons.Outlined.Sync),
     DATA("데이터·보관함", Icons.Outlined.Storage),
-    LOCK("잠금", Icons.Outlined.Lock)
+    LOCK("잠금", Icons.Outlined.Lock),
+    /** 밝게·어둡게(사용자가 정함, 2026-12-09). */
+    DISPLAY("화면", Icons.Outlined.DarkMode)
 }
+
+/** 화면 밝기 칩. 시험이 짚습니다. */
+internal fun themeModeChipTag(mode: ThemeMode): String = "theme_mode_" + mode.name.lowercase()
 
 /** 목록의 갈래 줄과, 설정 화면 전체 목록(굴려서 찾을 때 짚습니다 — 안에 가로로 굴리는 칩 줄이 여럿 있습니다). */
 internal fun settingsSectionTag(section: SettingsSection): String = "settings_section_" + section.name.lowercase()
@@ -197,6 +204,9 @@ fun SettingsScreen(
     /** 일기만 따로 거는 잠금. 앱 잠금과 별개입니다. */
     diaryLockEnabled: Boolean = false,
     onDiaryLockChanged: (Boolean) -> Unit = {},
+    /** 화면 밝기. 이 기기에만 둡니다. */
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChanged: (ThemeMode) -> Unit = {},
     aiFeedbackSettings: AiFeedbackSettings = AiFeedbackSettings(),
     onAiFeedbackSettingsChanged: (AiFeedbackSettings) -> Unit = {},
     /** 공급자마다 받아 둔 모델 목록. 모델 칸의 계열과 "다른 모델…"이 여기서 나옵니다. */
@@ -355,6 +365,7 @@ fun SettingsScreen(
                         SettingsSection.SYNC -> syncSummary(serverSyncSettings)
                         SettingsSection.DATA -> "백업·가져오기 · 카테고리 ${categories.size}개 · 노출 이력"
                         SettingsSection.LOCK -> lockSummary(appLockEnabled, diaryLockEnabled)
+                        SettingsSection.DISPLAY -> themeMode.label
                     },
                     // 켜 두었는데 돌지 않는 것은 목록에서부터 보여야 합니다. 들어가 봐야 아는 실패는 없는 것과 같습니다.
                     warning = when (entry) {
@@ -945,6 +956,11 @@ fun SettingsScreen(
                             diaryLocked = diaryLockEnabled,
                             onDiaryLockChanged = onDiaryLockChanged
                         )
+                    }
+                }
+                SettingsSection.DISPLAY -> {
+                    item {
+                        ThemeModeSection(mode = themeMode, onChanged = onThemeModeChanged)
                     }
                 }
             }
@@ -1713,6 +1729,47 @@ private fun AiFeedbackSection(
                 TextButton(onClick = { coachPreview = null }) { Text("닫기") }
             }
         )
+    }
+}
+
+/**
+ * 화면 밝기(사용자가 정함, 2026-12-09). 처음에는 휴대폰을 따라가고, 밝게·어둡게로 휴대폰과 상관없이 정할 수 있습니다.
+ * 누르면 곧바로 바뀝니다 — 저장 단추가 없습니다.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeModeSection(mode: ThemeMode, onChanged: (ThemeMode) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("밝기", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { option ->
+                    FilterChip(
+                        selected = mode == option,
+                        onClick = { if (mode != option) onChanged(option) },
+                        label = { Text(option.label) },
+                        modifier = Modifier.testTag(themeModeChipTag(option))
+                    )
+                }
+            }
+            Text(
+                text = when (mode) {
+                    ThemeMode.SYSTEM -> "휴대폰이 어두운 화면이면 앱도 어둡게, 밝은 화면이면 밝게 그립니다."
+                    ThemeMode.LIGHT -> "휴대폰 설정과 상관없이 늘 밝게 그립니다."
+                    ThemeMode.DARK -> "휴대폰 설정과 상관없이 늘 어둡게 그립니다. 밤에 일기를 쓸 때 눈이 편합니다."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "홈 화면의 위젯은 이 설정이 아니라 휴대폰의 밝기를 따릅니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

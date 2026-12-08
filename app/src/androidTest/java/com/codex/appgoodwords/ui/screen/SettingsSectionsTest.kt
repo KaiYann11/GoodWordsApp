@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +17,11 @@ import com.codex.appgoodwords.data.ReminderSettings
 import com.codex.appgoodwords.data.ServerSyncSettings
 import com.codex.appgoodwords.data.SyncStatus
 import com.codex.appgoodwords.ui.theme.AppGoodWordsTheme
+import com.codex.appgoodwords.ui.theme.LocalDarkTheme
+import com.codex.appgoodwords.ui.theme.ThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -93,6 +99,53 @@ class SettingsSectionsTest {
     }
 
     /** 실제 앱처럼 갈래를 밖에서 들고 있습니다(`AppGoodWordsApp`). */
+    @Test
+    fun theDisplaySectionSwitchesTheWholeAppAtOnce() {
+        // 설정 → 화면(사용자가 정함, 2026-12-09). 저장 단추 없이 누르는 즉시 앱 전체가 바뀝니다 — 테마가 같은 값을 봅니다.
+        var mode by mutableStateOf(ThemeMode.SYSTEM)
+        var darkSeen = false
+        compose.setContent {
+            AppGoodWordsTheme(mode = mode) {
+                darkSeen = LocalDarkTheme.current
+                SettingsScreen(
+                    settings = ReminderSettings(),
+                    serverSyncSettings = ServerSyncSettings(),
+                    syncStatus = SyncStatus(),
+                    categories = emptyList(),
+                    syncBackups = emptyList(),
+                    syncBackupDirectory = "",
+                    notificationsBlocked = false,
+                    onSettingsChanged = {},
+                    onServerSyncSettingsChanged = {},
+                    onSendTestNotification = {},
+                    onResetViewCounts = {},
+                    onExportRequested = {},
+                    onImportRequested = {},
+                    onTestServerConnection = {},
+                    onSyncWithServer = {},
+                    onUploadToServer = {},
+                    onDownloadFromServer = {},
+                    onRestoreBackup = {},
+                    onDeleteCategory = {},
+                    themeMode = mode,
+                    onThemeModeChanged = { mode = it },
+                    section = SettingsSection.DISPLAY,
+                    onSectionChange = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag(themeModeChipTag(ThemeMode.SYSTEM)).assertIsSelected()
+        compose.onNodeWithTag(themeModeChipTag(ThemeMode.DARK)).performClick()
+        compose.waitForIdle()
+        assertEquals(ThemeMode.DARK, mode)
+        assertTrue("어둡게를 고르면 테마가 곧바로 어두워져야 합니다.", darkSeen)
+        compose.onNodeWithTag(themeModeChipTag(ThemeMode.DARK)).assertIsSelected()
+        compose.onNodeWithTag(themeModeChipTag(ThemeMode.LIGHT)).performClick()
+        compose.waitForIdle()
+        assertFalse(darkSeen)
+    }
+
     private fun showSettings(
         reminders: ReminderSettings = ReminderSettings(),
         ai: AiFeedbackSettings = AiFeedbackSettings(),

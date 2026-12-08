@@ -456,6 +456,8 @@ async function renderContentCard(item) {
   vm.runInContext(source.slice(source.indexOf("const attachmentScheme ="), source.indexOf("/**\n * 받아 둔 첨부의 blob 주소.")), context);
   vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("/**\n * 톡 찍어 둔 기분.")), context);
   vm.runInContext(source.slice(source.indexOf("function attachmentMedia("), source.indexOf("function diaryCard(")), context);
+  const rotationLine = source.indexOf("const rotationLabels =");
+  vm.runInContext(source.slice(rotationLine, source.indexOf("\n", rotationLine)), context);
   const start = source.indexOf("function contentCard(");
   const end = source.indexOf("function contentMemoCard(");
   assert.ok(start >= 0 && end > start, "보관함 카드 토막을 찾지 못했습니다.");
@@ -476,6 +478,17 @@ test("메모 카드는 붙여 둔 사진을 서버에서 받아 보이고, 기�
   // 사진이 없으면 사진 칸도 없습니다.
   const plain = await renderContentCard({ id: 2, type: "QUOTE", title: "글귀", body: "본문", tags: [] });
   assert.doesNotMatch(plain, /attachmentGrid/);
+});
+
+test("앱에서 빈도를 바꾼 글귀는 웹 카드에 그 이름이 붙고, 보통이면 아무것도 붙지 않는다", async () => {
+  // 앱의 더 자주·덜 자주·그만 보기(사용자가 정함, 2026-12-09). 웹에서는 보기만 합니다.
+  const stopped = await renderContentCard({ id: 3, type: "QUOTE", title: "글귀", body: "본문", tags: [], rotation: "OFF" });
+  assert.match(stopped, /<span class="chip">그만 보기<\/span>/);
+  const normal = await renderContentCard({ id: 4, type: "QUOTE", title: "글귀", body: "본문", tags: [], rotation: "NORMAL" });
+  assert.doesNotMatch(normal, /그만 보기|더 자주|덜 자주/);
+  // 메모처럼 돌아오지 않는 기록에는 붙이지 않습니다.
+  const memo = await renderContentCard({ id: 5, type: "MEMO", title: "메모", body: "본문", tags: [], imageUris: [], rotation: "OFF" });
+  assert.doesNotMatch(memo, /그만 보기/);
 });
 
 async function renderTodoCard(todo, today) {
