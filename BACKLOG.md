@@ -615,5 +615,5 @@ AI 돌아보기가 이미 주간 주기를 지원하니, **사람이 직접 5분
 - 종류별 목록은 종류를 묶고 전체 연결 개수 내림차순으로 정렬합니다. 화면 위 개수는 필터를 적용한 그래프 기준입니다.
 - `RecordGraph`는 기존 `RecordIndex.connectionsOf`를 재사용해 무방향 연결을 중복 제거합니다. 직접 연결을 이름 언급보다 우선하고, 삭제·자기 연결을 제외합니다. 제목은 기존 잠금 처리를 따르고 snippet은 그래프에 넣지 않습니다. 계산·배치는 Default dispatcher에서 처리합니다.
 - 레이아웃은 연결된 묶음별로 배치하고 격자 기반 반발과 연결선 인력으로 간격을 조정합니다. 기록 수를 임의로 잘라내지 않습니다.
-- 검증: 서버 281개 통과(실패·건너뜀 0), `git diff --check` 통과. Windows 원격 Orca가 `remote_runtime_unavailable`로 기존 세션·새 세션 모두 응답하지 않아 Android 빌드·유닛·화면 시험은 미실행입니다. 이전 기능의 통과 결과로 대체하지 않습니다.
-- 재개: 최신 소스를 Windows 전용 폴더로 보내 `testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease` 후 emulator-5562에서 `ui.screen.RecordGraphTest` 4개 실행. `data.RecordGraphTest`는 무방향 중복·직접 연결 우선·삭제/자기 연결·잠금·600개 레이아웃을 검증합니다. PR·배포 전입니다.
+- 검증 완료: Windows `testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease` 성공. 유닛 877개·서버 281개·emulator-5562 `ui.screen.RecordGraphTest` 4개 통과(실패·건너뜀 0). 전체 그래프 진입, 확대·맞춤, 점 선택, 독립 기록 토글, 종류 필터·검색, 연결 대상 이동·원문 열기, 잠긴 일기 및 삭제된 선택 기록을 확인했습니다.
+- 앞선 원격 연결 실패는 복구 후 재검증했습니다. Windows 검증 폴더는 `C:/coding/ChatGPT/AppGoodWords-global-graph-check`입니다. PR·배포 전입니다.
