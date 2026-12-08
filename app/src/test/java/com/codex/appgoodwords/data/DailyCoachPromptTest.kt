@@ -34,6 +34,51 @@ class DailyCoachPromptTest {
     )
 
     @Test
+    fun oldOrFutureReadingNeverBecomesTodaysReadingEvenWhenEditedToday() {
+        val result = digest(
+            checks = listOf(check("물 한 컵")),
+            readingLogs = listOf(
+                readingLog("어제 읽은 책").copy(readDate = today.minusDays(1).toString(), updatedAt = at(today)),
+                readingLog("내일 기록").copy(readDate = today.plusDays(1).toString()),
+                readingLog("오늘 읽은 책").copy(createdAt = at(today.minusDays(1)))
+            )
+        )
+        assertTrue(result.doneLines.contains("독서: 「오늘 읽은 책」"))
+        for (prompt in listOf(DailyCoachPrompt.userPrompt(result), DailyCoachPrompt.replyUserPrompt(result))) {
+            assertFalse(prompt.contains("어제 읽은 책"))
+            assertFalse(prompt.contains("내일 기록"))
+            assertTrue(prompt.contains("오늘 날짜의 독서 기록이 있습니다"))
+        }
+    }
+
+    @Test
+    fun quotesAndEarlierCoachClaimsAreNotEvidenceOfReadingABookToday() {
+        val result = digest(
+            events = listOf(confirmed("책에서 가져온 글귀")),
+            items = listOf(ContentItemEntity(type = ContentType.QUOTE, title = "보관한 글귀", body = "")),
+            readingLogs = listOf(readingLog("어제 읽은 책").copy(readDate = today.minusDays(1).toString())),
+            talk = listOf(tipLine("오늘 책을 읽으셨네요", "09:00"))
+        )
+        assertFalse(result.doneLines.any { it.startsWith("독서:") })
+        for (prompt in listOf(DailyCoachPrompt.userPrompt(result), DailyCoachPrompt.replyUserPrompt(result))) {
+            assertTrue(prompt.contains("오늘 날짜의 독서 기록이 없습니다"))
+        }
+        for (system in listOf(DailyCoachPrompt.systemPrompt(), DailyCoachPrompt.replySystemPrompt())) {
+            assertTrue(system.contains("읽은 글귀는 책을 읽은 기록이 아닙니다"))
+            assertTrue(system.contains("앞선 코치의 말도 독서 사실의 근거가 아닙니다"))
+            assertTrue(system.contains("사용자가 오늘 읽었다고 직접 밝힌 말"))
+        }
+    }
+
+    @Test
+    fun missingReadingEvidenceDoesNotBecomeAnActivity() {
+        val empty = digest(readingLogs = listOf(readingLog("어제 책").copy(readDate = today.minusDays(1).toString())))
+        assertTrue(empty.isEmpty)
+        assertEquals("", empty.fingerprint)
+        assertTrue(empty.readingEvidenceLine.contains("독서 기록이 없습니다"))
+    }
+
+    @Test
     fun theDirectionGoesOutOnlyWhenTurnedOn() {
         // 되고 싶은 모습은 사적인 글이라 켜지 않으면 나가지 않습니다(기본 꺼짐).
         val vision = ContentItemEntity(
