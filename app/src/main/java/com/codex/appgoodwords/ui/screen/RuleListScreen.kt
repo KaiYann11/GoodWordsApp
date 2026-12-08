@@ -38,7 +38,7 @@ import com.codex.appgoodwords.data.ContentType
 import kotlinx.coroutines.launch
 
 /**
- * 계속 확인할 기준 목록. 하지 않을 일과 원칙이 같은 화면을 씁니다.
+ * 계속 확인할 기준 목록. 금지와 원칙이 같은 화면을 씁니다.
  *
  * 둘은 방향만 반대이고(피할 것 / 지킬 것) 하는 일은 같습니다. 화면을 따로 두면 한쪽만 고쳐져
  * 어느 날부터 두 탭이 다르게 동작합니다. 실제로 지키기 어려운 것은 "지우기 실패를 어떻게

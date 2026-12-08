@@ -24,7 +24,7 @@ internal const val principleTabTag = "principle_tab"
 /**
  * 루틴 탭 안의 네 자리.
  *
- * 밟는 것(루틴)과 지키는 것(하지 않을 일·원칙)을 나란히 둡니다. 셋 다 "어떻게 살기로 했나"를
+ * 밟는 것(루틴)과 지키는 것(금지·원칙)을 나란히 둡니다. 셋 다 "어떻게 살기로 했나"를
  * 적는 자리라 한 탭에 모으고, 세는 방식이 다르므로 화면만 나눕니다.
  *
  * 할 일은 2026-12-09부터 둘째 칸입니다(사용자가 정함 — 하단 바를 여섯에서 다섯으로). 한 번 끝나는 일이라 세는 방식은
@@ -33,7 +33,7 @@ internal const val principleTabTag = "principle_tab"
 enum class RoutineTab(val label: String, val tag: String) {
     ROUTINE("루틴", routineTabTag),
     TODO("할 일", todoTabTag),
-    NOT_TO_DO("하지 않을 일", notToDoTabTag),
+    NOT_TO_DO("금지", notToDoTabTag),
     PRINCIPLE("원칙", principleTabTag)
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.codex.appgoodwords.data.AiEffort
 import com.codex.appgoodwords.data.AiFeedbackSettings
 import com.codex.appgoodwords.data.AiModelCheck
 import com.codex.appgoodwords.data.AiModelInfo
@@ -76,6 +77,31 @@ class AiModelPickerTest {
         compose.onNodeWithTag(aiModelNowTag)
             .assertTextContains("지금 답하는 모델: claude-sonnet-5-5", substring = true)
             .assertTextContains("Sonnet 다음 세대가 나오면 저절로 바뀝니다", substring = true)
+    }
+
+    @Test
+    fun effortChipsSaveTheChoiceKeepItAcrossProvidersAndOllamaSaysThinkingTurnsOn() {
+        // 1.35.0 생각 깊이(사용자가 정함, 2026-12-09): 기본 + 다섯 단계, 설정 하나로 전부, Ollama는 보통 이상이면 생각 켬.
+        show(AiFeedbackSettings().withProvider(AiProvider.OLLAMA), emptyMap())
+
+        compose.onNodeWithTag(aiEffortTag(AiEffort.DEFAULT)).performScrollTo().assertIsSelected()
+        compose.onNodeWithTag(aiEffortHintTag).assertTextContains("지금은 꺼져 있습니다", substring = true)
+
+        compose.onNodeWithTag(aiEffortTag(AiEffort.MAX)).performScrollTo().performClick()
+
+        assertEquals("MAX", settings.effort)
+        compose.onNodeWithTag(aiEffortTag(AiEffort.MAX)).assertIsSelected()
+        compose.onNodeWithTag(aiEffortTag(AiEffort.DEFAULT)).assertIsNotSelected()
+        compose.onNodeWithTag(aiEffortHintTag)
+            .assertTextContains("생각 모드를 켭니다 —", substring = true)
+            .assertTextContains("3배 오래 기다립니다", substring = true)
+
+        settings = settings.withProvider(AiProvider.ANTHROPIC)
+        compose.onNodeWithTag(aiEffortTag(AiEffort.MAX)).performScrollTo().assertIsSelected()
+        compose.onNodeWithTag(aiEffortHintTag).assertTextContains("기본은 Claude에 맡깁니다", substring = true)
+
+        compose.onNodeWithTag(aiEffortTag(AiEffort.DEFAULT)).performScrollTo().performClick()
+        assertEquals("", settings.effort)
     }
 
     @Test

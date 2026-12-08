@@ -2846,6 +2846,26 @@ describe("AI 돌아보기", () => {
     assert.ok(seen.cwd.includes("appgoodwords-ai-"), seen.cwd);
   });
 
+  it("생각 깊이는 CLI 옵션으로 넘기고, 기본·모르는 값이면 넘기지 않는다", async () => {
+    // 앱 1.35.0 설정 → AI의 생각 깊이(사용자가 정함, 2026-12-09). Codex는 기본이면 예전처럼 medium.
+    const ask = async (provider, effort) => {
+      const response = await api("/api/growth-feedback", {
+        method: "POST",
+        body: { system: "코치입니다", user: "기록입니다", provider, model: "", ...(effort === undefined ? {} : { effort }) },
+      });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      return JSON.parse(body.text).args;
+    };
+    const claudeHigh = await ask("claude_cli", "high");
+    assert.equal(claudeHigh[claudeHigh.indexOf("--effort") + 1], "high", claudeHigh.join(" "));
+    assert.ok(!(await ask("claude_cli")).includes("--effort"));
+    // 다섯 단계 밖의 값(옛 앱·고친 요청)은 버린다. 인자로 나가는 글자라 더 그렇다.
+    assert.ok(!(await ask("claude_cli", "ultra; rm -rf /")).includes("--effort"));
+    assert.ok((await ask("codex_cli")).includes('model_reasoning_effort="medium"'));
+    assert.ok((await ask("codex_cli", "max")).includes('model_reasoning_effort="max"'));
+  });
+
   it("모델을 비워 보내면 CLI의 기본 모델을 쓴다", async () => {
     const response = await api("/api/growth-feedback", {
       method: "POST",
@@ -2971,6 +2991,21 @@ describe("AI 돌아보기", () => {
     assert.equal(seen.think, false);
     // 생각한 내용은 답 글에 섞지 않는다.
     assert.ok(!body.text.includes("생각한 내용"), body.text);
+  });
+
+  it("생각 깊이를 보통 이상으로 고르면 Ollama의 생각 모드를 켠다", async () => {
+    const think = async (effort) => {
+      const response = await api("/api/growth-feedback", {
+        method: "POST",
+        body: { system: "코치입니다", user: "기록입니다", provider: "ollama", model: "llama3.2:3b", effort },
+      });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      return JSON.parse(body.text).think;
+    };
+    assert.equal(await think("low"), false);
+    assert.equal(await think("medium"), true);
+    assert.equal(await think("max"), true);
   });
 
   it("모델을 비워 보내면 Ollama에 받아 둔 것 중 글을 쓰는 가장 최근 모델을 쓴다", async () => {
@@ -3295,6 +3330,22 @@ describe("AI 모델 목록과 답한 모델", () => {
     assert.equal(openAi.status, 200, JSON.stringify(openAiBody));
     assert.equal(openAiBody.model, "gpt-6-luna-2026-11-01");
   });
+
+  it("생각 깊이는 Claude에 output_config.effort, OpenAI에 reasoning_effort로 싣고 기본이면 싣지 않는다", async () => {
+    const sentBody = async (provider, model, effort) => {
+      fakeApis.seen.length = 0;
+      const response = await askKeyed("/api/growth-feedback", {
+        method: "POST",
+        body: JSON.stringify({ system: "코치입니다", user: "기록입니다", provider, model, ...(effort ? { effort } : {}) }),
+      });
+      assert.equal(response.status, 200, await response.text());
+      return fakeApis.seen.find((request) => request.method === "POST").body;
+    };
+    assert.deepEqual((await sentBody("anthropic", "claude-opus-5-5", "max")).output_config, { effort: "max" });
+    assert.equal((await sentBody("anthropic", "claude-opus-5-5")).output_config, undefined);
+    assert.equal((await sentBody("openai", "gpt-6-luna", "xhigh")).reasoning_effort, "xhigh");
+    assert.equal((await sentBody("openai", "gpt-6-luna")).reasoning_effort, undefined);
+  });
 });
 
 describe("모델 이름 알아보기", () => {
@@ -3427,7 +3478,7 @@ describe("임시저장소와 메모", () => {
   });
 });
 
-describe("하지 않을 일", () => {
+describe("금지(NOT_TO_DO)", () => {
   it("제목만 저장하고 메모를 수정해도 같은 기록으로 남는다", async () => {
     const response = await api("/api/content", {
       method: "POST", body: { type: "NOT_TO_DO", title: "잠들기 전 숏폼 오래 보기" },

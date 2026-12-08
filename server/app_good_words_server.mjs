@@ -543,11 +543,36 @@ async function askAi(payload) {
   if (!plan) throw new HttpError(400, `모르는 AI 공급자입니다: ${provider}`);
 
   const model = text(payload?.model);
+  const effort = aiEffort(payload?.effort);
   const ask = plan.cli ? askCli : plan.local ? askOllama : askHttp;
-  return ask(plan, system, user, model);
+  return ask(plan, system, user, model, effort);
 }
 
-async function askHttp(plan, system, user, model) {
+/**
+ * 생각 깊이(effort, 앱 1.35.0 설정 → AI). 공급자 넷(OpenAI·Claude API·Claude CLI·Codex CLI)이 모두 받는 다섯 단계만
+ * 받습니다. 빈 값·모르는 값은 "기본" — 아무것도 보내지 않고 공급자 기본을 따릅니다. 옛 앱은 보내지 않아 지금과 같습니다.
+ */
+const aiEfforts = ["low", "medium", "high", "xhigh", "max"];
+
+function aiEffort(value) {
+  const effort = text(value).toLowerCase();
+  return aiEfforts.includes(effort) ? effort : "";
+}
+
+/** Ollama는 단계가 없어 켜고 끄기만 합니다. 보통 이상이면 켭니다. */
+function ollamaThinks(effort) {
+  return aiEfforts.indexOf(effort) >= aiEfforts.indexOf("medium");
+}
+
+/**
+ * 생각 깊이에 따라 기다리는 시간. 더 높게는 두 배, 최대는 세 배를 기다립니다 — 깊이 생각하라 해 놓고 평소 시간에 끊으면
+ * 고른 보람이 없습니다. 앱도 같은 배수만큼 더 기다립니다(`AiEffort.timeoutFactor`).
+ */
+function aiTimeoutFor(effort) {
+  return aiTimeoutMs * (effort === "max" ? 3 : effort === "xhigh" ? 2 : 1);
+}
+
+async function askHttp(plan, system, user, model, effort = "") {
   const key = plan.key();
   if (!key) {
     throw new HttpError(
@@ -561,9 +586,9 @@ async function askHttp(plan, system, user, model) {
     response = await fetch(plan.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...plan.headers(key) },
-      body: JSON.stringify(plan.body(system, user, model)),
+      body: JSON.stringify(plan.body(system, user, model, effort)),
       // 글을 쓰는 데 시간이 걸립니다. 그래도 영영 붙들고 있지는 않습니다.
-      signal: AbortSignal.timeout(aiTimeoutMs),
+      signal: AbortSignal.timeout(aiTimeoutFor(effort)),
     });
   } catch (error) {
     throw new HttpError(502, `AI에 연결하지 못했습니다: ${error.message}`);
@@ -600,7 +625,7 @@ async function askHttp(plan, system, user, model) {
  *
  * 앱은 이 PC에 어떤 모델을 받아 두었는지 모릅니다. 모델을 비워 보내면 서버가 고릅니다(`ollamaModel`).
  */
-async function askOllama(plan, system, user, model) {
+async function askOllama(plan, system, user, model, effort = "") {
   const chosen = model || (await ollamaModel());
   let response;
   let raw;
@@ -608,8 +633,8 @@ async function askOllama(plan, system, user, model) {
     response = await fetch(`${ollamaUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(plan.body(system, user, chosen)),
-      signal: AbortSignal.timeout(aiTimeoutMs),
+      body: JSON.stringify(plan.body(system, user, chosen, effort)),
+      signal: AbortSignal.timeout(aiTimeoutFor(effort)),
     });
     // 스트리밍을 끄면 다 쓴 뒤에야 본문이 옵니다. 기다리는 시간도 여기까지 셉니다.
     raw = await response.text();
@@ -617,7 +642,7 @@ async function askOllama(plan, system, user, model) {
     if (error?.name === "TimeoutError") {
       throw new HttpError(
         504,
-        `Ollama(${chosen})가 ${Math.round(aiTimeoutMs / 1000)}초 안에 답하지 않았습니다. 더 작은 모델을 받아 쓰거나 APP_GOOD_WORDS_AI_TIMEOUT_MS를 늘려 주세요.`,
+        `Ollama(${chosen})가 ${Math.round(aiTimeoutFor(effort) / 1000)}초 안에 답하지 않았습니다. 더 작은 모델을 받아 쓰거나 APP_GOOD_WORDS_AI_TIMEOUT_MS를 늘려 주세요.`,
       );
     }
     throw ollamaUnreachable();
@@ -691,8 +716,8 @@ function ollamaUnreachable() {
  * 작업 폴더도 빈 임시 폴더라 서버의 다른 것에 손댈 수 없습니다. 대화도 남기지 않습니다 —
  * 일기가 CLI 세션 기록으로 서버 디스크에 쌓이면 안 됩니다.
  */
-async function askCli(plan, system, user, model) {
-  const { answer, answered } = await runCli(plan, system, user, model);
+async function askCli(plan, system, user, model, effort = "") {
+  const { answer, answered } = await runCli(plan, system, user, model, effort);
   return { text: answer, model: answered || model };
 }
 
@@ -700,7 +725,7 @@ async function askCli(plan, system, user, model) {
  * CLI를 한 번 돌려 답 글(`answer`)과, CLI가 알려 준 답한 모델(`answered`, 알려 주지 않으면 빈 값)을 돌려줍니다.
  * 물은 이름으로 메우지 않습니다 — 모델 이름 알아보기(`resolveAiModels`)는 알아낸 것과 모르는 것을 갈라야 합니다.
  */
-async function runCli(plan, system, user, model) {
+async function runCli(plan, system, user, model, effort = "") {
   if (!aiModelPattern.test(model)) throw new HttpError(400, `모델 이름이 올바르지 않습니다: ${model}`);
   const executable = resolveCli(plan);
   if (!executable) {
@@ -712,9 +737,10 @@ async function runCli(plan, system, user, model) {
 
   const workDir = await mkdtemp(join(tmpdir(), "appgoodwords-ai-"));
   try {
-    const invocation = await plan.invocation({ system, user, model, workDir });
-    const run = await runProcess(executable, invocation.args, { cwd: workDir, input: invocation.input });
-    if (run.timedOut) throw new HttpError(504, `${plan.label}가 ${Math.round(aiTimeoutMs / 1000)}초 안에 답하지 않았습니다.`);
+    const invocation = await plan.invocation({ system, user, model, effort, workDir });
+    const timeoutMs = aiTimeoutFor(effort);
+    const run = await runProcess(executable, invocation.args, { cwd: workDir, input: invocation.input, timeoutMs });
+    if (run.timedOut) throw new HttpError(504, `${plan.label}가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않았습니다.`);
     const answer = await plan.read(run, workDir);
     if (!answer) throw new HttpError(502, `${plan.label}가 빈 답을 돌려주었습니다.`);
     return { answer, answered: plan.answeredModel(run) };
@@ -768,7 +794,7 @@ function isFile(path) {
  * `cmd.exe`는 인자 배열을 모르고 한 줄로만 받습니다. 여기 오는 인자는 고정 옵션과 검사한
  * 모델 이름, 임시 경로뿐이라 따옴표만으로 충분합니다. 시간을 넘기면 죽입니다.
  */
-function runProcess(executable, args, { cwd, input }) {
+function runProcess(executable, args, { cwd, input, timeoutMs = aiTimeoutMs }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const viaCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(executable);
     const child = viaCmd
@@ -790,7 +816,7 @@ function runProcess(executable, args, { cwd, input }) {
       } else {
         child.kill();
       }
-    }, aiTimeoutMs);
+    }, timeoutMs);
 
     child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
@@ -863,10 +889,12 @@ const aiProviders = {
     key: () => config.openAiKey,
     url: `${openAiBaseUrl}/v1/chat/completions`,
     headers: (key) => ({ Authorization: `Bearer ${key}` }),
-    body: (system, user, model) => ({
+    body: (system, user, model, effort) => ({
       model: model || "gpt-6-luna",
       messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: user }],
       response_format: { type: "json_object" },
+      // 생각 깊이(앱 설정 → AI, 1.35.0). 기본이면 보내지 않고 모델 기본을 따릅니다.
+      ...(effort ? { reasoning_effort: effort } : {}),
     }),
     read: (parsed) => parsed?.choices?.[0]?.message?.content || "",
     listModels: () => listOpenAiModels(),
@@ -882,14 +910,17 @@ const aiProviders = {
       // 안전 분류기가 거절했을 때 같은 요청을 다른 모델로 한 번 더 돌려 줍니다.
       "anthropic-beta": "server-side-fallback-2026-07-01",
     }),
-    body: (system, user, model) => ({
+    body: (system, user, model, effort) => ({
       model: model || "claude-opus-5-5",
       // 없으면 안 되는 값입니다. 생각하는 데 쓰는 몫까지 여기서 셉니다.
-      max_tokens: 16000,
+      // 깊이 생각할수록(xhigh·max) 그 몫이 커져 같은 배수로 늘립니다(앱 `ANTHROPIC_MAX_TOKENS`와 같음).
+      max_tokens: 16000 * (effort === "max" ? 3 : effort === "xhigh" ? 2 : 1),
       // 일러 주는 말은 messages가 아니라 이 자리에 따로 싣습니다.
       ...(system ? { system } : {}),
       messages: [{ role: "user", content: user }],
       fallbacks: "default",
+      // 생각 깊이. 기본이면 보내지 않아 모델 기본(Opus 5.5는 medium)을 따릅니다.
+      ...(effort ? { output_config: { effort } } : {}),
     }),
     // 답은 조각 배열입니다. 글 조각만 골라 잇습니다.
     read: (parsed) =>
@@ -907,7 +938,7 @@ const aiProviders = {
     listModels: async () => [],
     command: "claude",
     envName: "APP_GOOD_WORDS_CLAUDE_CLI",
-    invocation: async ({ system, user, model, workDir }) => {
+    invocation: async ({ system, user, model, effort, workDir }) => {
       // 일러 주는 말은 파일로 건넵니다. 인자로 넘기면 줄바꿈과 따옴표가 셸에서 깨집니다.
       const systemFile = join(workDir, "system.txt");
       await writeFile(systemFile, system, "utf8");
@@ -926,6 +957,8 @@ const aiProviders = {
           "--system-prompt-file",
           systemFile,
           ...(model ? ["--model", model] : []),
+          // 생각 깊이. 고른 값만 넘깁니다(aiEfforts 안의 글자라 인자로 넘겨도 안전합니다).
+          ...(effort ? ["--effort", effort] : []),
         ],
         input: user,
       };
@@ -962,7 +995,7 @@ const aiProviders = {
     cli: true,
     command: "codex",
     envName: "APP_GOOD_WORDS_CODEX_CLI",
-    invocation: ({ system, user, model, workDir }) => ({
+    invocation: ({ system, user, model, effort, workDir }) => ({
       args: [
         "exec",
         // 대화를 남기지 않고, 빈 임시 폴더라 git 저장소가 아니어도 돕니다.
@@ -978,7 +1011,8 @@ const aiProviders = {
         "--sandbox",
         "read-only",
         "-c",
-        'model_reasoning_effort="medium"',
+        // 기본은 예전처럼 medium입니다. 생각 깊이를 고르면 그 값입니다.
+        `model_reasoning_effort="${effort || "medium"}"`,
         "--color",
         "never",
         // 마지막 답을 파일로 받습니다. stdout에는 배너와 진행 글이 섞입니다.
@@ -1005,15 +1039,16 @@ const aiProviders = {
   ollama: {
     label: "Ollama",
     local: true,
-    body: (system, user, model) => ({
+    body: (system, user, model, effort) => ({
       model,
       messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: user }],
       // 앱이 받는 답은 모두 JSON입니다. OpenAI의 `response_format`과 같은 자리입니다.
       format: "json",
       stream: false,
-      // 생각 모드를 끕니다. PC 한 대로 돌리면 생각하는 데만 몇 분을 써서 시간 안에 답이 오지 않습니다
-      // (27B 모델·한 주 돌아보기로 재어 보니 끄면 75초, 켜면 10분이 지나도 끝나지 않았습니다).
-      think: false,
+      // 생각 모드는 기본으로 끕니다. PC 한 대로 돌리면 생각하는 데만 몇 분을 써서 시간 안에 답이 오지 않습니다
+      // (27B 모델·한 주 돌아보기로 재어 보니 끄면 75초, 켜면 10분이 지나도 끝나지 않았습니다). 생각 깊이를
+      // 보통 이상으로 고른 사람에게만 켭니다(사용자가 정함, 2026-12-09). 앱 설정에 느려진다고 적어 둡니다.
+      think: ollamaThinks(effort),
     }),
     // 생각한 내용은 `message.thinking`에 따로 옵니다. 답 글은 `content`뿐입니다.
     read: (parsed) => text(parsed?.message?.content),
@@ -2424,7 +2459,7 @@ function saveContent(db, payload, itemId = null) {
     isFavorite: Object.hasOwn(payload, "isFavorite") ? payload.isFavorite : existing?.isFavorite || false,
   });
   if (normalized.type === "NOT_TO_DO") {
-    if (!normalized.title) throw new HttpError(400, "하지 않을 일을 입력해 주세요.");
+    if (!normalized.title) throw new HttpError(400, "금지할 것을 입력해 주세요.");
   } else if (normalized.type === "PRINCIPLE") {
     // 기준은 제목 한 줄이면 충분하다. 이유는 안 적어도 된다.
     if (!normalized.title) throw new HttpError(400, "원칙을 입력해 주세요.");

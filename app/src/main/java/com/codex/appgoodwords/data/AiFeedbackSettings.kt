@@ -21,6 +21,8 @@ data class AiFeedbackSettings(
      * [modelChoice]로 읽고, 보낼 이름은 [requestModel]이 정합니다.
      */
     val model: String = "",
+    /** 생각 깊이 [AiEffort]의 이름. 빈 값·모르는 값은 기본(공급자에 맡김)입니다. 이 기기에만 둡니다. */
+    val effort: String = "",
     /** [ReportPeriod]의 이름, 또는 꺼짐을 뜻하는 빈 문자열. */
     val schedule: String = "",
     /** 주기가 돌아온 날 이 시각에 만듭니다. */
@@ -91,6 +93,9 @@ data class AiFeedbackSettings(
 ) {
     val activeProvider: AiProvider
         get() = AiProvider.of(provider)
+
+    val activeEffort: AiEffort
+        get() = AiEffort.of(effort)
 
     /** 지금 고른 공급자의 열쇠. 서버가 대신 묻는 공급자(CLI·Ollama)에는 열쇠가 없습니다. */
     val activeKey: String

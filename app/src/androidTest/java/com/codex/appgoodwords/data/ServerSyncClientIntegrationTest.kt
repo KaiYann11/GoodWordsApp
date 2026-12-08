@@ -35,7 +35,7 @@ class ServerSyncClientIntegrationTest {
         val now = System.currentTimeMillis()
         val rule = ContentItemEntity(
             syncId = "e2e-not-to-do-${SyncIdentity.newId()}", type = ContentType.NOT_TO_DO,
-            title = "하지 않을 일 ${SyncIdentity.newId()}", body = "", updatedAt = now - 2_000L
+            title = "금지 ${SyncIdentity.newId()}", body = "", updatedAt = now - 2_000L
         )
         val sent = client.mergeSnapshot(settings, snapshotWith(items = listOf(rule)))
         assertEquals(ContentType.NOT_TO_DO, sent.items.single { it.syncId == rule.syncId }.type)

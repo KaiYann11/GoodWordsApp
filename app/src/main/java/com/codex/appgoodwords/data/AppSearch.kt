@@ -13,7 +13,7 @@ enum class SearchKind(val label: String) {
     TODO("할 일"),
     BOOK("독서"),
     ROUTINE("루틴"),
-    NOT_TO_DO("하지 않을 일"),
+    NOT_TO_DO("금지"),
     PRINCIPLE("원칙"),
     /** 이상향·목표·롤모델. 고르면 그 기록의 화면으로 갑니다. */
     GOAL("목표"),
