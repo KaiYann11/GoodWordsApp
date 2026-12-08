@@ -47,6 +47,8 @@ class SettingsStore(
         val aiAnthropicKey = stringPreferencesKey("ai_anthropic_key")
         val aiProvider = stringPreferencesKey("ai_provider")
         val aiModel = stringPreferencesKey("ai_model")
+        /** 생각 깊이([AiEffort]). 1.35.0부터. 없으면 기본입니다. */
+        val aiEffort = stringPreferencesKey("ai_effort")
         /**
          * 복사해 둔 물음이 어느 기간의 것인지.
          *
@@ -195,6 +197,7 @@ class SettingsStore(
             } else {
                 storedModel
             },
+            effort = AiEffort.of(preferences[Keys.aiEffort]).let { if (it == AiEffort.DEFAULT) "" else it.name },
             schedule = preferences[Keys.aiSchedule].orEmpty(),
             hour = preferences[Keys.aiHour] ?: AiFeedbackSettings.DEFAULT_HOUR,
             minute = preferences[Keys.aiMinute] ?: 0,
@@ -446,6 +449,7 @@ class SettingsStore(
             preferences[Keys.aiModel] = settings.model.trim()
             // 읽을 때 옮긴 값을 적었으니 다시 옮기지 않습니다. 옮긴 뒤 "다른 모델…"에서 고른 이름을 또 계열로 바꾸면 안 됩니다.
             preferences[Keys.aiModelScheme] = AiModels.SCHEME
+            preferences[Keys.aiEffort] = settings.activeEffort.let { if (it == AiEffort.DEFAULT) "" else it.name }
             preferences[Keys.aiSchedule] = settings.schedule
             preferences[Keys.aiHour] = settings.hour.coerceIn(0, 23)
             preferences[Keys.aiMinute] = settings.minute.coerceIn(0, 59)

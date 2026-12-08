@@ -37,18 +37,19 @@ class AiFeedbackClient {
         syncSettings: ServerSyncSettings
     ): AiAnswer = withContext(Dispatchers.IO) {
         val provider = aiSettings.activeProvider
+        val effort = aiSettings.activeEffort
         val viaServer = syncSettings.serverUrl.isNotBlank()
         if (aiSettings.requiresServer) {
             require(viaServer) {
                 "${provider.label}는 서버가 대신 돌립니다. 설정에서 서버 주소를 먼저 지정하거나 다른 곳을 골라 주세요."
             }
-            askServer(system, user, model, provider, syncSettings)
+            askServer(system, user, model, provider, effort, syncSettings)
         } else if (viaServer) {
-            runCatching { askServer(system, user, model, provider, syncSettings) }
+            runCatching { askServer(system, user, model, provider, effort, syncSettings) }
                 .getOrElse { failure ->
                     // 서버가 꺼져 있거나 서버에 열쇠가 없을 수 있습니다. 이 기기 열쇠가 있으면 그것으로 갑니다.
                     if (aiSettings.canCallDirectly) {
-                        askDirectly(system, user, model, provider, aiSettings.activeKey)
+                        askDirectly(system, user, model, provider, effort, aiSettings.activeKey)
                     } else {
                         throw failure
                     }
@@ -57,7 +58,7 @@ class AiFeedbackClient {
             require(aiSettings.canCallDirectly) {
                 "AI 열쇠가 없습니다. 설정에서 ${provider.label} API 키를 넣거나 서버 주소를 지정해 주세요."
             }
-            askDirectly(system, user, model, provider, aiSettings.activeKey)
+            askDirectly(system, user, model, provider, effort, aiSettings.activeKey)
         }
     }
 
@@ -176,10 +177,11 @@ class AiFeedbackClient {
         user: String,
         model: String,
         provider: AiProvider,
+        effort: AiEffort,
         apiKey: String
     ): AiAnswer = when (provider) {
-        AiProvider.OPENAI -> askOpenAi(system, user, model, apiKey)
-        AiProvider.ANTHROPIC -> askAnthropic(system, user, model, apiKey)
+        AiProvider.OPENAI -> askOpenAi(system, user, model, effort, apiKey)
+        AiProvider.ANTHROPIC -> askAnthropic(system, user, model, effort, apiKey)
         AiProvider.CLAUDE_CLI, AiProvider.CODEX_CLI, AiProvider.OLLAMA ->
             error("${provider.label}는 이 기기에서 직접 부를 수 없습니다. 서버 주소를 지정해 주세요.")
     }
@@ -189,20 +191,16 @@ class AiFeedbackClient {
         user: String,
         model: String,
         provider: AiProvider,
+        effort: AiEffort,
         syncSettings: ServerSyncSettings
     ): AiAnswer {
-        val body = JSONObject()
-            .put("system", system)
-            .put("user", user)
-            .put("model", model)
-            // 어느 곳에 물어볼지는 기기가 정합니다. 서버는 그에 맞는 열쇠만 골라 씁니다.
-            .put("provider", provider.name.lowercase())
-            .toString()
+        val body = serverAskBody(system, user, model, provider, effort).toString()
         val response = JSONObject(
             request(
                 url = "${normalizeServerUrl(syncSettings.serverUrl)}$SERVER_PATH",
                 body = body,
-                headers = serverHeaders(syncSettings)
+                headers = serverHeaders(syncSettings),
+                readTimeoutMillis = ASK_TIMEOUT * effort.timeoutFactor
             )
         )
         // 1.26.0부터 서버가 답한 모델을 함께 보냅니다(`model`). 옛 서버면 없어서 보낸 이름으로 적습니다.
@@ -213,25 +211,17 @@ class AiFeedbackClient {
         system: String,
         user: String,
         model: String,
+        effort: AiEffort,
         apiKey: String
     ): AiAnswer {
-        val body = JSONObject()
-            .put("model", model)
-            .put(
-                "messages",
-                JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", system))
-                    .put(JSONObject().put("role", "user").put("content", user))
-            )
-            // 형식을 지키게 못 박습니다. 코드펜스로 감싸 오는 일이 줄어듭니다.
-            .put("response_format", JSONObject().put("type", "json_object"))
-            .toString()
+        val body = openAiAskBody(system, user, model, effort).toString()
 
         val response = JSONObject(
             request(
                 url = OPENAI_URL,
                 body = body,
-                headers = mapOf("Authorization" to "Bearer ${apiKey.trim()}")
+                headers = mapOf("Authorization" to "Bearer ${apiKey.trim()}"),
+                readTimeoutMillis = ASK_TIMEOUT * effort.timeoutFactor
             )
         )
         val text = response.optJSONArray("choices")
@@ -250,7 +240,7 @@ class AiFeedbackClient {
      * 답도 `content` 배열에서 글 조각만 골라 이어야 합니다. `max_tokens`는 없으면 안 됩니다.
      *
      * 생각하는 시간은 따로 켜지 않습니다. 요즘 모델은 기본으로 켜져 있고, 예전 방식대로
-     * `budget_tokens`를 보내면 오히려 400으로 되돌아옵니다.
+     * `budget_tokens`를 보내면 오히려 400으로 되돌아옵니다. 깊이는 `output_config.effort`로만 정합니다([AiEffort]).
      *
      * [FALLBACK_BETA]는 안전 분류기가 요청을 거절했을 때(HTTP 200에 `stop_reason: refusal`)
      * 같은 요청을 다른 모델로 한 번 더 돌려 주게 합니다. 일기를 곁들여 보내면 드물게 거절이
@@ -260,18 +250,10 @@ class AiFeedbackClient {
         system: String,
         user: String,
         model: String,
+        effort: AiEffort,
         apiKey: String
     ): AiAnswer {
-        val body = JSONObject()
-            .put("model", model)
-            .put("max_tokens", ANTHROPIC_MAX_TOKENS)
-            .put("system", system)
-            .put(
-                "messages",
-                JSONArray().put(JSONObject().put("role", "user").put("content", user))
-            )
-            .put("fallbacks", "default")
-            .toString()
+        val body = anthropicAskBody(system, user, model, effort).toString()
 
         val response = JSONObject(
             request(
@@ -281,7 +263,8 @@ class AiFeedbackClient {
                     "x-api-key" to apiKey.trim(),
                     "anthropic-version" to ANTHROPIC_VERSION,
                     "anthropic-beta" to FALLBACK_BETA
-                )
+                ),
+                readTimeoutMillis = ASK_TIMEOUT * effort.timeoutFactor
             )
         )
         if (response.optString("stop_reason") == "refusal") {
@@ -311,7 +294,7 @@ class AiFeedbackClient {
         url: String,
         body: String?,
         headers: Map<String, String>,
-        readTimeoutMillis: Int = 200_000
+        readTimeoutMillis: Int = ASK_TIMEOUT
     ): String {
         val endpoint = URL(url)
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
@@ -370,7 +353,8 @@ class AiFeedbackClient {
         const val FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
         /** 돌아보기 한 편은 짧지만, 생각하는 데 쓰는 몫까지 여기서 셉니다. 모자라면 답이 끊깁니다. */
-        const val ANTHROPIC_MAX_TOKENS = 16_000
+        /** 묻고 기다리는 시간. 서버(180초)보다 조금 더 깁니다. 생각 깊이가 높으면 [AiEffort.timeoutFactor]배. */
+        const val ASK_TIMEOUT = 200_000
         const val SERVER_PATH = "/api/growth-feedback"
         const val MODELS_PATH = "/api/ai-models"
         const val RESOLVE_PATH = "/api/ai-models/resolve"
@@ -383,3 +367,44 @@ class AiFeedbackClient {
 
 /** AI가 쓴 글과, 실제로 답한 모델(서버·API가 알려 준 이름. 모르면 보낸 이름). */
 data class AiAnswer(val text: String, val model: String)
+
+/** Claude에 보내는 `max_tokens`(생각하는 몫 포함). 서버의 16000과 같습니다. 생각 깊이가 높으면 [AiEffort.timeoutFactor]배. */
+internal const val ANTHROPIC_MAX_TOKENS = 16_000
+
+// 요청 본문. 생각 깊이가 제자리에 실리는지 JVM 시험으로 봅니다(AiRequestBodyTest) — 서버 주소는 https만 받아 가짜 서버로는 보기 어렵습니다.
+
+internal fun serverAskBody(system: String, user: String, model: String, provider: AiProvider, effort: AiEffort): JSONObject =
+    JSONObject()
+        .put("system", system)
+        .put("user", user)
+        .put("model", model)
+        // 어느 곳에 물어볼지는 기기가 정합니다. 서버는 그에 맞는 열쇠만 골라 씁니다.
+        .put("provider", provider.name.lowercase())
+        // 기본이면 싣지 않습니다. 옛 서버는 모르는 칸이라 버립니다(그때는 공급자 기본으로 답합니다).
+        .apply { effort.wire?.let { put("effort", it) } }
+
+internal fun openAiAskBody(system: String, user: String, model: String, effort: AiEffort): JSONObject =
+    JSONObject()
+        .put("model", model)
+        .put(
+            "messages",
+            JSONArray()
+                .put(JSONObject().put("role", "system").put("content", system))
+                .put(JSONObject().put("role", "user").put("content", user))
+        )
+        // 형식을 지키게 못 박습니다. 코드펜스로 감싸 오는 일이 줄어듭니다.
+        .put("response_format", JSONObject().put("type", "json_object"))
+        .apply { effort.wire?.let { put("reasoning_effort", it) } }
+
+internal fun anthropicAskBody(system: String, user: String, model: String, effort: AiEffort): JSONObject =
+    JSONObject()
+        .put("model", model)
+        // 생각하는 몫도 여기서 셉니다. 깊이 생각하게 해 놓고 같은 몫에서 끊으면 답이 잘립니다.
+        .put("max_tokens", ANTHROPIC_MAX_TOKENS * effort.timeoutFactor)
+        .put("system", system)
+        .put(
+            "messages",
+            JSONArray().put(JSONObject().put("role", "user").put("content", user))
+        )
+        .put("fallbacks", "default")
+        .apply { effort.wire?.let { put("output_config", JSONObject().put("effort", it)) } }

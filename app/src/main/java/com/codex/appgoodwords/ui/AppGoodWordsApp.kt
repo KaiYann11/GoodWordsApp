@@ -2844,7 +2844,7 @@ private fun editRoute(returnTab: AppTab, itemId: Long): String = "edit:${returnT
 /** 검색 결과로 가는 길. 어느 탭인지는 종류가 정합니다. */
 private fun focusRoute(kind: SearchKind, id: Long): String = "focus:${kind.name}:$id"
 
-/** 그 종류를 어디서 보는지. 할 일·하지 않을 일·원칙은 루틴 탭 안의 칸입니다. */
+/** 그 종류를 어디서 보는지. 할 일·금지·원칙은 루틴 탭 안의 칸입니다. */
 private fun tabOf(kind: SearchKind): AppTab = when (kind) {
     SearchKind.QUOTE, SearchKind.MEMO, SearchKind.INBOX, SearchKind.CONCEPT -> AppTab.LIBRARY
     SearchKind.HAPPY_MOMENT, SearchKind.LIKE -> AppTab.LIBRARY

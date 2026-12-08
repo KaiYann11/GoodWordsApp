@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.codex.appgoodwords.data.AiEffort
 import com.codex.appgoodwords.data.AiFeedbackSettings
 import com.codex.appgoodwords.data.AiModelCheck
 import com.codex.appgoodwords.data.AiModelInfo
@@ -46,6 +47,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal const val aiModelOtherTag = "ai_model_other"
+internal const val aiEffortHintTag = "ai_effort_hint"
+
+internal fun aiEffortTag(effort: AiEffort): String = "ai_effort_" + effort.name.lowercase()
 internal const val aiModelNowTag = "ai_model_now"
 internal const val aiModelDialogSourceTag = "ai_model_dialog_source"
 internal const val aiModelDialogFieldTag = "ai_model_dialog_field"
@@ -395,4 +399,49 @@ internal fun sourceLine(provider: AiProvider, list: AiModelList, zoneId: ZoneId 
     }
     if (list.models.isEmpty()) return "$where 목록이 비어 있습니다 · $at 받음"
     return "$where 목록 · $at 받음"
+}
+
+/**
+ * 생각 깊이(effort) 고르기. 모델 고르기 바로 아래에 둡니다. 하나를 고르면 AI에게 묻는 모든 일에 쓰이고, 공급자를 바꿔도
+ * 그대로입니다(사용자가 정함, 2026-12-09). 기본은 아무것도 보내지 않아 1.34.0까지와 같습니다.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AiEffortPicker(
+    settings: AiFeedbackSettings,
+    onChanged: (AiFeedbackSettings) -> Unit
+) {
+    val chosen = settings.activeEffort
+    Text("생각 깊이 (effort)", style = MaterialTheme.typography.titleSmall)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        AiEffort.entries.forEach { effort ->
+            FilterChip(
+                selected = chosen == effort,
+                onClick = { onChanged(settings.copy(effort = if (effort == AiEffort.DEFAULT) "" else effort.name)) },
+                label = { Text(effort.label) },
+                modifier = Modifier.testTag(aiEffortTag(effort))
+            )
+        }
+    }
+    Text(
+        text = aiEffortHint(settings.activeProvider, chosen),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(aiEffortHintTag)
+    )
+}
+
+/** 고른 깊이가 무엇을 바꾸는지. Ollama는 단계 없이 생각 모드를 켜고 끄기만 해서 따로 말합니다. */
+internal fun aiEffortHint(provider: AiProvider, effort: AiEffort): String {
+    val base = "높을수록 답이 깊어지지만 느리고 사용량·요금이 더 듭니다. 기본은 ${provider.label}에 맡깁니다."
+    val ollama = when {
+        provider != AiProvider.OLLAMA -> ""
+        effort.ollamaThinks -> " Ollama는 보통 이상에서 생각 모드를 켭니다 — PC 한 대에서는 답이 몇 분 넘게 걸릴 수 있습니다."
+        else -> " Ollama는 단계가 없어 보통 이상을 고르면 생각 모드를 켭니다. 지금은 꺼져 있습니다."
+    }
+    val wait = if (effort.timeoutFactor > 1) " 이 깊이에서는 답을 ${effort.timeoutFactor}배 오래 기다립니다." else ""
+    return base + ollama + wait
 }

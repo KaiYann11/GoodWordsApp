@@ -203,7 +203,7 @@ app.addEventListener("click", async (event) => {
       if (!window.confirm(`'${item?.title || "이 항목"}' 항목을 삭제할까요?`)) return;
       await api(`/api/content/${id}`, { method: "DELETE" });
       if (state.editingContentId === id) state.editingContentId = null;
-      showToast("하지 않을 일을 삭제했습니다.");
+      showToast("금지를 삭제했습니다.");
       await loadSnapshot(false);
     } else if (action === "quote-selection") {
       const field = document.querySelector("#bookReview");
@@ -1024,11 +1024,11 @@ function renderNotToDo() {
   app.innerHTML = `
     <section class="grid two">
       <form class="panel" data-form="not-to-do">
-        <h2>${editing.id ? "하지 않을 일 수정" : "하지 않을 일 추가"}</h2>
+        <h2>${editing.id ? "금지 수정" : "금지 추가"}</h2>
         <p class="muted">반복하지 않기로 한 행동과 그 이유를 적어 두세요.</p>
         <div class="formGrid">
           <div class="field full">
-            <label for="notToDoTitle">하지 않을 일</label>
+            <label for="notToDoTitle">금지할 것</label>
             <input id="notToDoTitle" name="title" value="${attr(editing.title)}" placeholder="예: 잠들기 전 숏폼 오래 보기" required>
           </div>
           <div class="field full">
@@ -1042,7 +1042,7 @@ function renderNotToDo() {
         </div>
       </form>
       <section>
-        <h2 class="sectionTitle">하지 않을 일 ${items.length}개</h2>
+        <h2 class="sectionTitle">금지 ${items.length}개</h2>
         <div class="itemList">
           ${items.length ? items.map(item => `
             <article class="item">
@@ -2119,7 +2119,7 @@ function renderSettings() {
       </div>
       <div class="panel">
         <h2>AI 모델</h2>
-        <p class="hint">서버가 부를 수 있는 모델을 봅니다. 어느 모델을 쓸지는 휴대폰 앱 설정 → AI에서 고릅니다 — 여기서는 보기만 합니다.</p>
+        <p class="hint">서버가 부를 수 있는 모델을 봅니다. 어느 모델과 생각 깊이(effort)를 쓸지는 휴대폰 앱 설정 → AI에서 고릅니다 — 여기서는 보기만 합니다.</p>
         <div class="toolbar">
           <div class="field">
             <label for="aiProvider">공급자</label>
@@ -2234,14 +2234,14 @@ async function submitContent(form) {
 async function submitNotToDo(form) {
   const data = new FormData(form);
   const title = String(data.get("title") || "").trim();
-  if (!title) throw new Error("하지 않을 일을 입력해 주세요.");
+  if (!title) throw new Error("금지할 것을 입력해 주세요.");
   const id = state.editingContentId;
   await api(id ? `/api/content/${id}` : "/api/content", {
     method: id ? "PUT" : "POST",
     body: { type: "NOT_TO_DO", title, body: data.get("body") },
   });
   state.editingContentId = null;
-  showToast(id ? "하지 않을 일을 수정했습니다." : "하지 않을 일을 저장했습니다.");
+  showToast(id ? "금지를 수정했습니다." : "금지를 저장했습니다.");
   await loadSnapshot(false);
 }
 
@@ -2910,7 +2910,7 @@ function formatDate(timestamp) {
 }
 
 function labelForType(type) {
-  return { QUOTE: "글귀", IDEA: "아이디어", LINK: "링크", VIDEO: "영상", INBOX: "임시저장소", MEMO: "메모", NOT_TO_DO: "하지 않을 일", CONCEPT: "개념", PRINCIPLE: "원칙", VISION: "이상향", GOAL: "목표", ROLE_MODEL: "롤모델", HAPPY_MOMENT: "행복한 순간", LIKE: "좋아하는 것" }[type] || type || "";
+  return { QUOTE: "글귀", IDEA: "아이디어", LINK: "링크", VIDEO: "영상", INBOX: "임시저장소", MEMO: "메모", NOT_TO_DO: "금지", CONCEPT: "개념", PRINCIPLE: "원칙", VISION: "이상향", GOAL: "목표", ROLE_MODEL: "롤모델", HAPPY_MOMENT: "행복한 순간", LIKE: "좋아하는 것" }[type] || type || "";
 }
 
 function labelForEvent(type) {

@@ -48,7 +48,7 @@ object ContentNormalizer {
             return
         }
         if (draft.type == ContentType.NOT_TO_DO) {
-            require(draft.title.isNotBlank()) { "하지 않을 일을 입력해 주세요." }
+            require(draft.title.isNotBlank()) { "금지할 것을 입력해 주세요." }
             return
         }
         require(

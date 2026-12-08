@@ -257,7 +257,7 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) = Unit
         }
 
-        /** 테이블은 그대로 두고, 하지 않을 일 종류를 모르는 앱·서버와 형식을 구분합니다. */
+        /** 테이블은 그대로 두고, 금지(NOT_TO_DO) 종류를 모르는 앱·서버와 형식을 구분합니다. */
         val MIGRATION_18_19 = object : Migration(18, 19) {
             override fun migrate(database: SupportSQLiteDatabase) = Unit
         }

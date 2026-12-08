@@ -44,7 +44,7 @@ class PrincipleDataTest {
 
     @Test fun mergingKeepsTheLatestTextAndDoesNotCombineItWithARule() {
         val edited = item.copy(body = "하루 자고 나서 다시 읽기. 그래도 화가 나면 쓰지 않기", updatedAt = 200)
-        // 같은 문장을 하지 않을 일로도 적어 둘 수 있습니다. 방향이 반대라 서로 다른 기록입니다.
+        // 같은 문장을 금지로도 적어 둘 수 있습니다. 방향이 반대라 서로 다른 기록입니다.
         val avoid = edited.copy(id = 2, syncId = "avoid-reply", type = ContentType.NOT_TO_DO)
         val merged = SyncMerger.merge(snapshot(listOf(edited, avoid)), snapshot(listOf(item)))
 

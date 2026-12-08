@@ -12,7 +12,7 @@ enum class AiSortKind(val label: String, val description: String) {
     IDEA("아이디어", "아직 하기로 정하지 않은 번뜩인 생각"),
     MEMO("메모", "따로 적어 둘 정보나 생각"), CONCEPT("개념", "뜻을 알아 둘 용어와 설명"),
     PRINCIPLE("원칙", "지키기로 한 삶의 기준, 수행을 세지 않음"),
-    NOT_TO_DO("하지 않을 일", "하지 않기로 한 것"), VISION("이상향", "되고 싶은 나의 모습"),
+    NOT_TO_DO("금지", "하지 않기로 한 것"), VISION("이상향", "되고 싶은 나의 모습"),
     GOAL("목표", "이루고 싶은 것, 기한이나 숫자로 재지 않음"),
     ROLE_MODEL("롤모델", "닮고 싶은 사람"), HAPPY_MOMENT("행복한 순간", "행복했던 경험"),
     LIKE("좋아하는 것", "좋아하는 대상과 이유"), TODO("할 일", "하기로 한 일, 날짜와 시각은 명시된 때만"),

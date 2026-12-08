@@ -12,9 +12,9 @@ internal const val notToDoMemoTag = "not_to_do_memo"
 
 private val notToDoLabels = RuleListLabels(
     type = ContentType.NOT_TO_DO,
-    name = "하지 않을 일",
+    name = "금지",
     intro = "반복하지 않기로 한 행동과 그 이유를 적어 두세요.",
-    titleLabel = "하지 않을 일",
+    titleLabel = "금지할 것",
     titlePlaceholder = "예: 잠들기 전 숏폼 오래 보기",
     memoLabel = "메모 (선택)",
     memoPlaceholder = "피하려는 이유나 기억할 점",

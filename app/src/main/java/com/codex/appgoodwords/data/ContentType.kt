@@ -84,7 +84,7 @@ enum class ContentType {
             IDEA -> "아이디어"
             INBOX -> "임시저장소"
             MEMO -> "메모"
-            NOT_TO_DO -> "하지 않을 일"
+            NOT_TO_DO -> "금지"
             CONCEPT -> "개념"
             PRINCIPLE -> "원칙"
             VISION -> "이상향"

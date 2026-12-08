@@ -1465,6 +1465,8 @@ private fun AiFeedbackSection(
                 onCheck = { onCheckModels(provider) }
             )
 
+            AiEffortPicker(settings = settings, onChanged = onChanged)
+
             Text("자동 실행 주기", style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
