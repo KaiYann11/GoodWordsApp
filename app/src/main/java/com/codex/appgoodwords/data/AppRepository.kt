@@ -571,7 +571,23 @@ class AppRepository(
         return item
     }
 
+    /**
+     * 주기적으로 오는 위젯·알림 글귀, 위젯과 홈의 "다음 글귀"가 모두 여기서 고릅니다.
+     *
+     * **오늘 읽음 기록이 없는 글귀부터**(사용자가 정함, 2026-12-09 — "위젯 글귀가 오늘 수행이력 0인 것 위주로"). 읽음은 보관함의
+     * "오늘 읽음"과 같은 기준([getTodayConfirmedIds])입니다. 그 안에서는 예전처럼 오래 안 본 것부터 고릅니다. 오늘 모두
+     * 읽었으면(또는 안 읽은 것이 지금 보이는 것뿐이면) 예전 고르기로 돌아가 다른 글귀를 보여 줍니다.
+     */
     private suspend fun pickCandidate(category: String, excludedId: Long = 0L): ContentItemEntity? {
+        val readToday = getTodayConfirmedIds().toList()
+        if (readToday.isNotEmpty()) {
+            contentItemDao.pickLeastRecentlySurfaced(
+                category = category,
+                poolSize = SURFACE_POOL_SIZE,
+                excludedId = excludedId,
+                skippedIds = readToday
+            )?.let { return it }
+        }
         val other = contentItemDao.pickLeastRecentlySurfaced(
             category = category,
             poolSize = SURFACE_POOL_SIZE,

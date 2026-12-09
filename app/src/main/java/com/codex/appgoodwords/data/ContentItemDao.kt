@@ -71,6 +71,9 @@ interface ContentItemDao {
      *
      * [excludedId]는 지금 보여 주고 있는 것이다. 글귀가 [poolSize]개보다 적으면 방금 본 것도 후보에 들어,
      * "다음 글귀"를 눌렀는데 같은 글귀가 다시 나온다. 0이면 아무것도 빼지 않는다(id는 1부터).
+     *
+     * [skippedIds]는 이번에는 고르지 않을 것들이다 — 오늘 이미 읽은 글귀([AppRepository]가 넘김, 2026-12-09). 비면 아무것도
+     * 빼지 않는다.
      */
     @Query(
         "SELECT * FROM (" +
@@ -79,6 +82,7 @@ interface ContentItemDao {
             "AND type IN (:included) " +
             "AND rotation != 'OFF' " +
             "AND id != :excludedId " +
+            "AND id NOT IN (:skippedIds) " +
             "ORDER BY (:now - COALESCE(lastSurfacedAt, 0)) * " +
             "(CASE rotation WHEN 'MORE' THEN 4 WHEN 'LESS' THEN 1 ELSE 2 END) DESC, showCount ASC " +
             "LIMIT :poolSize" +
@@ -90,6 +94,7 @@ interface ContentItemDao {
         /** 정리된 글귀·링크·영상만 알림과 위젯에 보여 줍니다. */
         included: List<ContentType> = ContentType.readingTypes,
         excludedId: Long = 0L,
+        skippedIds: List<Long> = emptyList(),
         /** 안 본 시간을 셀 기준 시각. 시험이 정해 줄 수 있습니다. */
         now: Long = System.currentTimeMillis()
     ): ContentItemEntity?
