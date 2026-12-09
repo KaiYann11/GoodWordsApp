@@ -58,6 +58,7 @@ import coil.compose.AsyncImage
 import com.codex.appgoodwords.data.DiaryAnswers
 import com.codex.appgoodwords.data.DiaryDraft
 import com.codex.appgoodwords.data.DiaryEntity
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.DiaryKind
 import com.codex.appgoodwords.data.DiaryMood
 import com.codex.appgoodwords.data.DiaryWeather
@@ -112,7 +113,9 @@ fun DiaryScreen(
      */
     locked: Boolean = false,
     /** 잠금을 풀어 달라고 묻습니다. 풀리면 받은 것을 부릅니다. */
-    onRequestUnlock: (() -> Unit) -> Unit = {}
+    onRequestUnlock: (() -> Unit) -> Unit = {},
+    /** 이어진 기록(기록 연결 2단계). 펼친 일기에 "이어진 기록 N" 단추가 붙습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     var editing by remember { mutableStateOf<DiaryDraft?>(null) }
     var pendingDelete by remember { mutableStateOf<DiaryEntity?>(null) }
@@ -288,6 +291,7 @@ fun DiaryScreen(
                         // 훑어보다가 잘못 누르기 쉽습니다.
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { editing = DiaryDraft.from(diary) }) { Text("수정") }
+                            connectionsHost?.let { host -> ConnectionsTextButton(ref = RecordRef.of(diary), host = host) }
                             IconButton(onClick = { pendingDelete = diary }) {
                                 Icon(Icons.Outlined.Delete, contentDescription = "지우기")
                             }

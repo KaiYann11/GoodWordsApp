@@ -1,5 +1,11 @@
 const state = {
   activeTab: "home",
+  /** 지도 탭에서 보는 것 — "mood"(기분 지도) 또는 "graph"(관계도). */
+  mapView: "mood",
+  /** 기분 지도에서 고른 것 — "MOMENT" 또는 기분 코드. */
+  mapPick: "MOMENT",
+  /** 관계도에서 고른 기록의 열쇠(`종류:syncId`). */
+  mapFocus: null,
   snapshot: emptySnapshot(),
   editingContentId: null,
   editingRoutineId: null,
@@ -343,6 +349,15 @@ app.addEventListener("click", async (event) => {
     } else if (action === "toggle-compare") {
       state.compareOpen = !state.compareOpen;
       render();
+    } else if (action === "map-view") {
+      state.mapView = button.dataset.view;
+      render();
+    } else if (action === "map-pick") {
+      state.mapPick = button.dataset.key;
+      render();
+    } else if (action === "map-focus") {
+      state.mapFocus = button.dataset.ref;
+      render();
     } else if (action === "inbox-review") {
       state.reviewingInboxId = id;
       rerenderContentLists();
@@ -616,6 +631,7 @@ function render() {
   if (state.activeTab === "home") renderHome();
   if (state.activeTab === "library") renderLibrary();
   if (state.activeTab === "happy") renderHappy();
+  if (state.activeTab === "map") renderMap();
   if (state.activeTab === "routines") renderRoutines();
   if (state.activeTab === "not-to-do") renderNotToDo();
   if (state.activeTab === "principles") renderPrinciples();
@@ -1271,6 +1287,373 @@ function likeGroups(likes) {
 function localDay(timestamp) {
   const date = new Date(timestamp || 0);
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+/*
+ * ---------- 지도 탭 — 기분 지도와 관계도(기록 연결 3단계, 사용자가 고름, 2026-12-09) ----------
+ *
+ * 기분 지도는 앱 `MoodMap`의 웹 판입니다. 고른 기분(또는 행복한 순간)이 있었던 날에 평소보다 자주/덜 한 것을 봅니다 — 한 것만 세고,
+ * 날이 적으면 견주지 않고, 일기 글은 훑지 않습니다. 셈을 바꾸면 앱과 함께 바꿉니다(`MoodMapTest`와 web.test.mjs "기분 지도").
+ * 관계도는 앱 `RecordIndex.connectionsOf`(직접 이은 것 + 이름이 나온 곳)와 같은 규칙으로 바깥 라이브러리 없이 SVG로 그립니다.
+ * 둘 다 보기만 합니다. 잇고 푸는 것은 앱에서 합니다.
+ */
+const moodMapMinDays = 3;
+const moodMapMinGap = 0.1;
+const moodMapMinFactDays = 2;
+/** 웹은 기기의 목표 걸음 수를 모릅니다. 앱의 기본(5,000)으로 셉니다(다 걸은 걷기는 언제나 걸은 날). */
+const webWalkGoalSteps = 5000;
+
+function moodMapPicks() {
+  return [{ key: "MOMENT", label: "행복한 순간" }, ...moodOptions.map((option) => ({ key: option.code, label: `${option.emoji} ${option.label}` }))];
+}
+
+/** 날마다 한 것·있었던 기분·행복한 순간과 그 순간의 좋아하는 것(앱 `MoodMap.days`). */
+function moodMapDays(snap) {
+  const moods = new Map();
+  const addMood = (day, code) => {
+    if (!day || !moodOptions.some((option) => option.code === code)) return;
+    if (!moods.has(day)) moods.set(day, new Set());
+    moods.get(day).add(code);
+  };
+  for (const diary of snap.diaries || []) addMood(diary.entryDate, diary.mood);
+  for (const log of snap.moodLogs || []) addMood(log.entryDate, log.mood);
+
+  const facts = new Map();
+  const add = (day, key) => {
+    if (!day) return;
+    if (!facts.has(day)) facts.set(day, new Set());
+    facts.get(day).add(key);
+  };
+  const labels = new Map([["walk", "걷기"], ["reading", "책 읽기"], ["todo", "할 일 끝냄"], ["diary", "일기 씀"], ["moment", "행복한 순간 남김"]]);
+  const routineTitles = new Map((snap.routines || []).map((routine) => [routine.syncId, routine.title]));
+  for (const check of snap.routineChecks || []) {
+    const id = check.routineSyncId || String(check.routineTitle || "").trim();
+    if (!id) continue;
+    const key = `routine:${id}`;
+    if (!labels.has(key)) labels.set(key, routineTitles.get(check.routineSyncId) || check.routineTitle);
+    add(dayIso(check.checkedAt), key);
+  }
+  for (const [day, entry] of walkDays(snap.stepCounts || [], snap.walks || [])) {
+    if (entry.walks.length || entry.steps >= webWalkGoalSteps) add(day, "walk");
+  }
+  for (const log of snap.bookReadingLogs || []) add(log.readDate, "reading");
+  for (const todo of snap.todos || []) if (Number(todo.doneAt) > 0) add(dayIso(todo.doneAt), "todo");
+  for (const diary of snap.diaries || []) add(diary.entryDate, "diary");
+
+  const items = snap.items || [];
+  const likes = items.filter((item) => item.type === "LIKE");
+  const likeIds = new Set(likes.map((like) => like.syncId));
+  const momentDays = new Set();
+  const likesByDay = new Map();
+  for (const moment of items.filter((item) => item.type === "HAPPY_MOMENT")) {
+    const day = localDay(moment.createdAt);
+    momentDays.add(day);
+    add(day, "moment");
+    const present = linkedSyncIds(snap.recordLinks || [], "CONTENT_ITEM", moment.syncId).filter((id) => likeIds.has(id));
+    for (const like of likes) if (mentions(moment.body, like.title)) present.push(like.syncId);
+    if (!present.length) continue;
+    if (!likesByDay.has(day)) likesByDay.set(day, new Set());
+    for (const id of present) likesByDay.get(day).add(id);
+  }
+  return {
+    facts,
+    moods,
+    momentDays,
+    likesByDay,
+    labels,
+    likeNames: new Map(likes.map((like) => [like.syncId, like.title])),
+    base: new Set([...moods.keys(), ...momentDays]),
+  };
+}
+
+function moodMapPickedDays(days, key) {
+  if (key === "MOMENT") return new Set(days.momentDays);
+  return new Set([...days.moods].filter(([, set]) => set.has(key)).map(([day]) => day));
+}
+
+/** 고른 것의 보고(앱 `MoodMap.report`). 비율은 0~1. */
+function moodMapReport(days, key) {
+  const picked = moodMapPickedDays(days, key);
+  const base = days.base;
+  const dates = [...picked].sort().reverse();
+  const likeCounts = new Map();
+  for (const day of picked) for (const id of days.likesByDay.get(day) || []) likeCounts.set(id, (likeCounts.get(id) || 0) + 1);
+  const likes = [...likeCounts]
+    .filter(([id]) => days.likeNames.has(id))
+    .map(([id, count]) => ({ syncId: id, name: days.likeNames.get(id), days: count }))
+    .sort((a, b) => b.days - a.days || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .slice(0, 6);
+  const enoughDays = dates.length >= moodMapMinDays && base.size - dates.length >= moodMapMinDays;
+  const report = { key, dates, baseDayCount: base.size, more: [], less: [], likes, enoughDays };
+  if (!enoughDays) return report;
+  const factors = [];
+  for (const [factKey, label] of days.labels) {
+    if (key === "MOMENT" && factKey === "moment") continue;
+    const has = (day) => (days.facts.get(day) || new Set()).has(factKey);
+    const inPicked = [...picked].filter(has).length;
+    const inBase = [...base].filter(has).length;
+    if (inPicked < moodMapMinFactDays && inBase < moodMapMinFactDays) continue;
+    const rate = inPicked / picked.size;
+    const baseRate = inBase / base.size;
+    factors.push({ key: factKey, label, days: inPicked, rate, baseDays: inBase, baseRate, gap: rate - baseRate });
+  }
+  const order = (a, b) => Math.abs(b.gap) - Math.abs(a.gap) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  report.more = factors.filter((f) => f.gap >= moodMapMinGap && f.days >= moodMapMinFactDays).sort(order).slice(0, 6);
+  report.less = factors.filter((f) => f.gap <= -moodMapMinGap).sort(order).slice(0, 4);
+  return report;
+}
+
+function moodMapPercent(rate) {
+  return `${Math.round(rate * 100)}%`;
+}
+
+/** 기록 하나의 열쇠 — 종류와 syncId(앱 `RecordRef`). */
+function recordKey(kind, syncId) {
+  return `${kind}:${syncId}`;
+}
+
+/** 이을 수 있는 기록과 이름·글(앱 `RecordIndex`). 이름이 나온 곳은 좋아하는 것·롤모델·책·루틴의 이름만 봅니다. */
+function webRecordIndex(snap) {
+  const records = new Map();
+  const texts = new Map();
+  const names = new Map();
+  const put = (kind, syncId, label, title, time, text, name) => {
+    if (!syncId) return;
+    const key = recordKey(kind, syncId);
+    records.set(key, { key, kind, syncId, label, title: String(title || "").trim() || label, time: Number(time) || 0 });
+    if (text) texts.set(key, mentionKey(text));
+    if (name) names.set(key, name);
+  };
+  for (const item of snap.items || []) {
+    const text = item.type === "HAPPY_MOMENT" ? item.body : `${item.title || ""}\n${item.body || ""}`;
+    const name = item.type === "LIKE" || item.type === "ROLE_MODEL" ? item.title : "";
+    put("CONTENT_ITEM", item.syncId, labelForType(item.type), item.title || String(item.body || "").slice(0, 30), item.createdAt, text, name);
+  }
+  for (const diary of snap.diaries || []) {
+    put("DIARY", diary.syncId, "일기", diary.title || diaryDisplayTitle(diary), Date.parse(`${diary.entryDate}T00:00:00`) || diary.createdAt,
+      [diary.title, diary.body, ...(diary.answers || [])].join("\n"), "");
+  }
+  for (const book of snap.books || []) put("BOOK", book.syncId, "책", book.title, book.createdAt, [book.title, book.note, book.review].join("\n"), book.title);
+  for (const routine of snap.routines || []) put("ROUTINE", routine.syncId, "루틴", routine.title, routine.createdAt, [routine.title, routine.note].join("\n"), routine.title);
+  for (const todo of snap.todos || []) put("TODO", todo.syncId, "할 일", todo.title, todo.createdAt, [todo.title, todo.note].join("\n"), "");
+  for (const walk of snap.walks || []) {
+    if (!(Number(walk.endedAt) > 0)) continue;
+    put("WALK", walk.syncId, "걷기", `${walkLocalDate(walk.startedAt)} 걷기 · ${formatWalkDistance(Number(walk.distanceMeters) || 0)}`, walk.startedAt, "", "");
+  }
+  return { records, texts, names };
+}
+
+/** 줄에 방향이 없는 이은 기록의 열쇠들. */
+function linkedRecordKeys(links, key) {
+  const result = new Set();
+  for (const link of links || []) {
+    const from = recordKey(link.fromKind, link.fromSyncId);
+    const to = recordKey(link.toKind, link.toSyncId);
+    if (from === key) result.add(to);
+    else if (to === key) result.add(from);
+  }
+  return [...result];
+}
+
+/** 한 기록의 이어진 기록(앱 `RecordIndex.connectionsOf`). 지운 기록을 가리키는 줄은 빼고 보여 줍니다. */
+function webConnectionsOf(index, links, key) {
+  const direct = linkedRecordKeys(links, key).map((other) => index.records.get(other)).filter(Boolean);
+  const skip = new Set([key, ...direct.map((record) => record.key)]);
+  const mentioned = new Map();
+  const text = index.texts.get(key);
+  if (text) {
+    for (const [other, name] of index.names) {
+      const needle = mentionKey(name);
+      if (!skip.has(other) && needle.length >= 2 && text.includes(needle) && index.records.has(other)) mentioned.set(other, index.records.get(other));
+    }
+  }
+  const ownName = mentionKey(index.names.get(key));
+  if (ownName.length >= 2) {
+    for (const [other, otherText] of index.texts) {
+      if (!skip.has(other) && !mentioned.has(other) && otherText.includes(ownName) && index.records.has(other)) mentioned.set(other, index.records.get(other));
+    }
+  }
+  return { direct, mentions: [...mentioned.values()].sort((a, b) => b.time - a.time) };
+}
+
+/** 관계도의 줄 — 직접 이은 것과 이름이 나온 곳, 방향 없이 한 번씩(앱 `RecordGraph`). */
+function webGraphEdges(index, links) {
+  const edges = new Map();
+  const addEdge = (a, b, direct) => {
+    if (a === b || !index.records.has(a) || !index.records.has(b)) return;
+    const id = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (!edges.has(id) || direct) edges.set(id, { a, b, direct });
+  };
+  for (const link of links || []) addEdge(recordKey(link.fromKind, link.fromSyncId), recordKey(link.toKind, link.toSyncId), true);
+  for (const [owner, text] of index.texts) {
+    for (const [other, name] of index.names) {
+      const needle = mentionKey(name);
+      if (owner !== other && needle.length >= 2 && text.includes(needle)) addEdge(owner, other, false);
+    }
+  }
+  return [...edges.values()];
+}
+
+const graphKindColors = { CONTENT_ITEM: "#1f6f78", DIARY: "#8a5cb8", BOOK: "#b07a2a", ROUTINE: "#2f7d52", TODO: "#c2582f", WALK: "#4a7bd0" };
+const graphNodeLimit = 160;
+
+/** 연결이 있는 기록만, 연결이 많은 차례로 [graphNodeLimit]개까지 놓고 힘으로 자리를 잡습니다(같은 기록이면 늘 같은 그림). */
+function webGraphLayout(index, edges) {
+  const degree = new Map();
+  for (const edge of edges) {
+    degree.set(edge.a, (degree.get(edge.a) || 0) + 1);
+    degree.set(edge.b, (degree.get(edge.b) || 0) + 1);
+  }
+  const keys = [...degree.keys()].sort((a, b) => degree.get(b) - degree.get(a) || (a < b ? -1 : 1)).slice(0, graphNodeLimit);
+  const kept = new Set(keys);
+  const shown = edges.filter((edge) => kept.has(edge.a) && kept.has(edge.b));
+  const width = 800;
+  const height = 560;
+  const pos = new Map(keys.map((key, i) => {
+    const angle = (i / Math.max(1, keys.length)) * Math.PI * 2;
+    const radius = 120 + (i % 7) * 25;
+    return [key, { x: width / 2 + Math.cos(angle) * radius, y: height / 2 + Math.sin(angle) * radius }];
+  }));
+  const k = Math.sqrt((width * height) / Math.max(1, keys.length)) * 0.6;
+  for (let step = 0; step < 160; step += 1) {
+    const move = new Map(keys.map((key) => [key, { x: 0, y: 0 }]));
+    for (let i = 0; i < keys.length; i += 1) {
+      for (let j = i + 1; j < keys.length; j += 1) {
+        const p = pos.get(keys[i]);
+        const q = pos.get(keys[j]);
+        const dx = p.x - q.x || 0.01;
+        const dy = p.y - q.y || 0.01;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const force = (k * k) / dist;
+        move.get(keys[i]).x += (dx / dist) * force;
+        move.get(keys[i]).y += (dy / dist) * force;
+        move.get(keys[j]).x -= (dx / dist) * force;
+        move.get(keys[j]).y -= (dy / dist) * force;
+      }
+    }
+    for (const edge of shown) {
+      const p = pos.get(edge.a);
+      const q = pos.get(edge.b);
+      const dx = p.x - q.x;
+      const dy = p.y - q.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const force = (dist * dist) / k;
+      move.get(edge.a).x -= (dx / dist) * force;
+      move.get(edge.a).y -= (dy / dist) * force;
+      move.get(edge.b).x += (dx / dist) * force;
+      move.get(edge.b).y += (dy / dist) * force;
+    }
+    const temperature = 40 * (1 - step / 160) + 1;
+    for (const key of keys) {
+      const p = pos.get(key);
+      const m = move.get(key);
+      const length = Math.max(1, Math.hypot(m.x, m.y));
+      p.x = Math.min(width - 20, Math.max(20, p.x + (m.x / length) * Math.min(length, temperature)));
+      p.y = Math.min(height - 20, Math.max(20, p.y + (m.y / length) * Math.min(length, temperature)));
+    }
+  }
+  return { keys, edges: shown, pos, degree, width, height, total: degree.size };
+}
+
+function renderMap() {
+  const view = state.mapView === "graph" ? "graph" : "mood";
+  app.innerHTML = `
+    <section class="panel">
+      <div class="chips">
+        <button type="button" class="chip ${view === "mood" ? "active" : ""}" data-action="map-view" data-view="mood">기분 지도</button>
+        <button type="button" class="chip ${view === "graph" ? "active" : ""}" data-action="map-view" data-view="graph">관계도</button>
+      </div>
+      <p class="muted">보기만 합니다. 기분을 찍고 기록을 잇는 것은 앱에서 합니다.</p>
+    </section>
+    ${view === "mood" ? moodMapSection() : graphSection()}
+  `;
+}
+
+function moodMapSection() {
+  const days = moodMapDays(state.snapshot);
+  const key = state.mapPick || "MOMENT";
+  const picks = moodMapPicks();
+  const pick = picks.find((option) => option.key === key) || picks[0];
+  const report = moodMapReport(days, pick.key);
+  const chips = picks.map((option) => {
+    const count = moodMapPickedDays(days, option.key).size;
+    return `<button type="button" class="chip ${option.key === pick.key ? "active" : ""}" data-action="map-pick" data-key="${attr(option.key)}">${option.key === "MOMENT" ? "♡ " : ""}${escapeHtml(option.label)} ${count}</button>`;
+  }).join("");
+  if (!days.base.size) {
+    return `<section class="panel" style="margin-top:16px"><div class="chips">${chips}</div>${empty("아직 견줄 날이 없습니다. 앱에서 기분을 찍거나 행복한 순간을 남겨 보세요.")}</section>`;
+  }
+  const title = pick.key === "MOMENT" ? `♡ 행복한 순간을 남긴 날 · ${report.dates.length}일` : `${pick.label}이 있었던 날 · ${report.dates.length}일`;
+  const factorRows = (list, up) => list.map((factor) => `
+    <tr data-factor="${attr(factor.key)}">
+      <td>${escapeHtml(factor.label)}</td>
+      <td>${factor.days}일 ${moodMapPercent(factor.rate)} / ${moodMapPercent(factor.baseRate)} ${up ? "↑" : "↓"}</td>
+    </tr>`).join("");
+  return `
+    <section class="panel" style="margin-top:16px">
+      <p class="muted">행복한 순간이나 기분을 고르면, 그런 날 평소보다 자주 한 것과 덜 한 것을 보여 줍니다. 함께 있었던 것일 뿐 원인은 아닙니다.</p>
+      <div class="chips">${chips}</div>
+      <h2 style="margin-top:14px">${escapeHtml(title)}</h2>
+      <p class="muted">평소(기분이나 행복한 순간을 남긴 날) ${report.baseDayCount}일과 견줍니다.</p>
+      ${report.enoughDays ? "" : `<p>${report.dates.length < moodMapMinDays ? `아직 날이 적어요. 그런 날이 ${moodMapMinDays}일은 쌓여야 견줍니다.` : `견줄 다른 날이 아직 적어요. 다른 날이 ${moodMapMinDays}일은 있어야 견줍니다.`}</p>`}
+      ${report.enoughDays && !report.more.length && !report.less.length ? "<p>평소와 크게 다른 것은 없었습니다.</p>" : ""}
+      ${report.more.length ? `<h3>그런 날 자주 한 것 <span class="muted">그날 / 평소</span></h3><table class="moodMapTable">${factorRows(report.more, true)}</table>` : ""}
+      ${report.less.length ? `<h3>그런 날 덜 한 것 <span class="muted">그날 / 평소</span></h3><table class="moodMapTable">${factorRows(report.less, false)}</table>` : ""}
+      ${report.dates.length ? `<h3>그날 순간에 있었던 좋아하는 것</h3><p>${report.likes.length ? report.likes.map((like) => `♡ ${escapeHtml(like.name)} ${like.days}일`).join(" · ") : '<span class="muted">없음</span>'}</p>` : ""}
+      ${report.dates.length ? `<details><summary>그 날들 보기 (${report.dates.length}일)</summary><p>${report.dates.slice(0, 120).map(escapeHtml).join(" · ")}</p></details>` : ""}
+    </section>`;
+}
+
+function graphSection() {
+  const index = webRecordIndex(state.snapshot);
+  const links = state.snapshot.recordLinks || [];
+  const layout = webGraphLayout(index, webGraphEdges(index, links));
+  const focus = index.records.has(state.mapFocus) ? state.mapFocus : null;
+  const near = new Set(focus ? [focus, ...linkedRecordKeys(links, focus)] : []);
+  if (focus) for (const edge of layout.edges) if (edge.a === focus || edge.b === focus) { near.add(edge.a); near.add(edge.b); }
+  const lines = layout.edges.map((edge) => {
+    const p = layout.pos.get(edge.a);
+    const q = layout.pos.get(edge.b);
+    const lit = focus && (edge.a === focus || edge.b === focus);
+    return `<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" stroke="${lit ? "#f28c52" : "#c9d1cc"}" stroke-width="${lit ? 2.2 : 1}"${edge.direct ? "" : ' stroke-dasharray="4 3"'} />`;
+  }).join("");
+  const nodes = layout.keys.map((key) => {
+    const record = index.records.get(key);
+    const p = layout.pos.get(key);
+    const radius = Math.min(14, 5 + Math.sqrt(layout.degree.get(key) || 1) * 2);
+    const dim = focus && !near.has(key) ? ' opacity="0.3"' : "";
+    return `<g data-action="map-focus" data-ref="${attr(key)}" style="cursor:pointer"${dim}><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${radius.toFixed(1)}" fill="${graphKindColors[record.kind] || "#68736e"}" stroke="${key === focus ? "#202421" : "#fff"}" stroke-width="2"><title>${escapeHtml(`${record.label} · ${record.title}`)}</title></circle></g>`;
+  }).join("");
+  const top = layout.keys.slice(0, 20).map((key) => {
+    const record = index.records.get(key);
+    return `<button type="button" class="chip ${key === focus ? "active" : ""}" data-action="map-focus" data-ref="${attr(key)}">${escapeHtml(record.label)} · ${escapeHtml(record.title.slice(0, 24))} ${layout.degree.get(key)}</button>`;
+  }).join("");
+  const legend = Object.entries({ CONTENT_ITEM: "보관함", DIARY: "일기", BOOK: "책", ROUTINE: "루틴", TODO: "할 일", WALK: "걷기" })
+    .map(([kind, label]) => `<span class="muted"><span style="color:${graphKindColors[kind]}">●</span> ${label}</span>`).join(" ");
+  let focusPanel = "";
+  if (focus) {
+    const record = index.records.get(focus);
+    const connections = webConnectionsOf(index, links, focus);
+    const row = (other) => `<li><button type="button" class="chip" data-action="map-focus" data-ref="${attr(other.key)}">${escapeHtml(other.label)} · ${escapeHtml(other.title)}</button></li>`;
+    focusPanel = `
+      <section class="panel" style="margin-top:16px" data-focus="${attr(focus)}">
+        <h2>${escapeHtml(record.label)} · ${escapeHtml(record.title)} — 이어진 기록</h2>
+        ${connections.direct.length ? `<h3>직접 이은 것</h3><ul>${connections.direct.map(row).join("")}</ul>` : ""}
+        ${connections.mentions.length ? `<h3>이름이 나온 곳</h3><ul>${connections.mentions.slice(0, 30).map(row).join("")}</ul>` : ""}
+        ${connections.direct.length || connections.mentions.length ? "" : '<p class="muted">이어진 기록이 없습니다.</p>'}
+      </section>`;
+  }
+  if (!layout.keys.length) {
+    return `<section class="panel" style="margin-top:16px">${empty("아직 이어진 기록이 없습니다. 앱의 상세 화면에서 '기록 잇기'로 이어 보세요.")}</section>`;
+  }
+  return `
+    <section class="panel" style="margin-top:16px">
+      <h2>관계도 · 이어진 기록 ${layout.total}개${layout.total > layout.keys.length ? ` 가운데 연결이 많은 ${layout.keys.length}개` : ""}</h2>
+      <p>${legend} <span class="muted">— 실선은 직접 이은 것, 점선은 이름이 나온 곳</span></p>
+      <svg class="recordGraph" viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="기록 관계도">${lines}${nodes}</svg>
+      <h3>연결이 많은 기록</h3>
+      <div class="chips">${top}</div>
+    </section>
+    ${focusPanel}`;
 }
 
 function renderPrinciples() {

@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,6 +94,7 @@ internal fun happyMentionRowTag(syncId: String): String = "happy_mention_$syncId
 internal fun happyPromoteTag(syncId: String): String = "happy_promote_$syncId"
 internal const val happySameDayTag = "happy_same_day"
 internal const val happyDayOpenTag = "happy_day_open"
+internal const val happyMoodMapTag = "happy_mood_map"
 
 /**
  * 행복한 순간 목록 — 보관함 "행복" 칸의 첫 알약(사용자가 정함, 2026-11-12, 목업으로 고름).
@@ -111,7 +113,9 @@ fun HappyMomentList(
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     serverUrl: String = "",
-    apiKey: String = ""
+    apiKey: String = "",
+    /** 기분 지도를 엽니다(기록 연결 3단계). 없으면 단추를 두지 않습니다. */
+    onOpenMoodMap: (() -> Unit)? = null
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (adding) {
@@ -150,6 +154,11 @@ fun HappyMomentList(
                 )
                 Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().testTag(happyAddMomentTag)) {
                     Text("행복한 순간 적기")
+                }
+                onOpenMoodMap?.let { open ->
+                    OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag(happyMoodMapTag)) {
+                        Text("기분 지도 보기 — 어떤 날 무엇을 했나")
+                    }
                 }
             }
         }
@@ -554,7 +563,7 @@ fun HappyDetailScreen(
  * 없고, *잇기*로 직접 이은 것으로 올릴 수 있습니다.
  */
 @Composable
-private fun ConnectionsSection(
+internal fun ConnectionsSection(
     connections: Connections,
     onLink: () -> Unit,
     onOpen: (LinkedRecord) -> Unit,
@@ -616,7 +625,7 @@ private fun ConnectionsSection(
 }
 
 @Composable
-private fun LinkedRow(
+internal fun LinkedRow(
     record: LinkedRecord,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
@@ -701,7 +710,7 @@ private fun SameDaySection(
 }
 
 @Composable
-private fun HappySection(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun HappySection(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -717,7 +726,7 @@ private fun HappySection(title: String, modifier: Modifier = Modifier, content: 
 
 /** 이을 기록 찾기. 검색과 같은 규칙으로 찾고, 고르면 바로 잇습니다. */
 @Composable
-private fun LinkPickerDialog(
+internal fun LinkPickerDialog(
     self: RecordRef,
     linked: Set<RecordRef>,
     searchRecords: (String) -> List<LinkedRecord>,

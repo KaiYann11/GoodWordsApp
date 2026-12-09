@@ -125,6 +125,9 @@ import com.codex.appgoodwords.data.RecordKind
 import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.ui.screen.RecordGraphDialog
 import com.codex.appgoodwords.ui.screen.HappyDetailScreen
+import com.codex.appgoodwords.ui.screen.MoodMapScreen
+import com.codex.appgoodwords.ui.screen.RecordConnectionsDialog
+import com.codex.appgoodwords.ui.screen.RecordConnectionsHost
 import com.codex.appgoodwords.ui.screen.HappyMomentList
 import com.codex.appgoodwords.ui.screen.LikeList
 import com.codex.appgoodwords.ui.screen.AddContentScreen
@@ -234,6 +237,11 @@ private enum class AppTab(
      * 엽니다. 하단 바에는 없습니다.
      */
     DAY_COMPARE("어제와 오늘"),
+    /**
+     * 기분 지도(기록 연결 3단계, 사용자가 고름, 2026-12-09) — 행복한 순간이나 기분 하나를 고르면 그런 날 평소보다 자주 한 것.
+     * 보관함 행복 칸의 *기분 지도 보기*에서 엽니다. 하단 바에는 없습니다.
+     */
+    MOOD_MAP("기분 지도"),
     /** 검색은 어느 탭에서나 위쪽 돋보기로 엽니다. 다섯 기능을 한 번에 찾아 하단 바에 두지 않았습니다. */
     SEARCH("검색"),
     SETTINGS("설정"),
@@ -421,6 +429,9 @@ fun AppGoodWordsApp(
     var graphVisible by rememberSaveable { mutableStateOf(false) }
     var graphKind by rememberSaveable { mutableStateOf<String?>(null) }
     var graphSyncId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 목록 카드(일기·할 일·책)에서 연 이어진 기록 창의 기록. 종류와 syncId를 따로 둡니다(화면을 돌려도 남게).
+    var connectionsKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var connectionsSyncId by rememberSaveable { mutableStateOf<String?>(null) }
     var classifyingItemId by rememberSaveable { mutableStateOf<Long?>(null) }
     var classifyingItem by remember { mutableStateOf(false) }
     var askingConceptId by remember { mutableStateOf<Long?>(null) }
@@ -811,6 +822,21 @@ fun AppGoodWordsApp(
         }
     }
 
+    // 이어진 기록을 그리고 잇고 푸는 것 한 벌(기록 연결 2단계, 2026-12-09). 기록이나 이은 줄이 바뀌면 새로 만들어
+    // 화면들이 다시 셉니다.
+    val connectionsHost = remember(recordIndex, recordLinks, diaryLocked) {
+        RecordConnectionsHost(
+            connectionsOf = { ref -> recordIndex.connectionsOf(ref, recordLinks) },
+            searchRecords = { query -> linkSearch(query) },
+            link = { a, b -> viewModel.linkRecords(a, b) },
+            unlink = { a, b -> viewModel.unlinkRecords(a, b) },
+            open = { record -> openLinked(record) },
+            openGraph = { ref -> graphKind = ref.kind; graphSyncId = ref.syncId; graphVisible = true },
+            showConnections = { ref -> connectionsKind = ref.kind; connectionsSyncId = ref.syncId },
+            message = { text -> coroutineScope.launch { snackbarHostState.showSnackbar(text) } }
+        )
+    }
+
     /**
      * 번뜩인 것을 그 자리에서 담습니다.
      *
@@ -1081,6 +1107,22 @@ fun AppGoodWordsApp(
             )
         }
 
+        // 목록 카드에서 연 이어진 기록(기록 연결 2단계). 지웠거나 다른 기기에서 사라진 기록이면 열지 않습니다.
+        val connectionsRef = connectionsKind?.let { kind -> connectionsSyncId?.let { RecordRef(kind, it) } }
+        connectionsRef?.let { ref ->
+            val record = recordIndex.resolve(ref)
+            if (record == null) {
+                LaunchedEffect(ref) { connectionsKind = null; connectionsSyncId = null }
+            } else {
+                RecordConnectionsDialog(
+                    ref = ref,
+                    title = "${record.label} · ${record.title}",
+                    host = connectionsHost,
+                    onDismiss = { connectionsKind = null; connectionsSyncId = null }
+                )
+            }
+        }
+
         if (graphVisible) RecordGraphDialog(
             index = recordIndex, links = recordLinks,
             initial = graphSyncId?.let { id -> graphKind?.let { RecordRef(it, id) } },
@@ -1291,6 +1333,7 @@ fun AppGoodWordsApp(
                                                 AppTab.WALK -> Icons.AutoMirrored.Outlined.DirectionsWalk
                                                 AppTab.DAY_CLOSE -> Icons.Outlined.EditNote
                                                 AppTab.DAY_COMPARE -> Icons.Outlined.AutoAwesome
+                                                AppTab.MOOD_MAP -> Icons.AutoMirrored.Outlined.LibraryBooks
                                                 AppTab.SEARCH -> Icons.Outlined.Search
                                                 AppTab.SETTINGS, AppTab.SYNC_BACKUPS -> Icons.Outlined.Settings
                                             },
@@ -1340,6 +1383,7 @@ fun AppGoodWordsApp(
                         onAskConcept = { explainConcept(selectedItem) },
                         serverUrl = serverSyncSettings.serverUrl,
                         apiKey = serverSyncSettings.apiKey,
+                        connectionsHost = connectionsHost,
                         confirmedToday = selectedItem.id in confirmedTodayIds,
                         onEdit = { item ->
                             // 지난번 고치다 만 값 대신 지금 기록으로 엽니다(새 칸과 같은 까닭 — openFreshAddForm).
@@ -1570,7 +1614,8 @@ fun AppGoodWordsApp(
                                     onCreateLike = { name -> viewModel.saveLike(0L, name, "", "", emptyList()) },
                                     onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
                                     serverUrl = serverSyncSettings.serverUrl,
-                                    apiKey = serverSyncSettings.apiKey
+                                    apiKey = serverSyncSettings.apiKey,
+                                    onOpenMoodMap = { pushRoute(tabRoute(AppTab.MOOD_MAP)) }
                                 )
                             },
                             likeContent = {
@@ -1646,6 +1691,7 @@ fun AppGoodWordsApp(
                             bookContent = {
                                 BookScreen(
                                     books = books,
+                                    connectionsHost = connectionsHost,
                                     focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.BOOK },
                                     linkedQuotes = allItems,
                                     onOpenQuote = { item -> openItemDetail(AppTab.LIBRARY, item.id) },
@@ -1804,6 +1850,7 @@ fun AppGoodWordsApp(
                             todoContent = {
                                 TodoScreen(
                                     todos = todos,
+                                    connectionsHost = connectionsHost,
                                     focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.TODO },
                                     today = LocalDate.now(),
                                     canScheduleExactAlarms = canScheduleExactAlarms,
@@ -1972,6 +2019,7 @@ fun AppGoodWordsApp(
                         AppTab.DIARY -> DiaryScreen(
                             modifier = Modifier.padding(innerPadding),
                             diaries = diaries,
+                            connectionsHost = connectionsHost,
                             locked = diaryLocked,
                             onRequestUnlock = { onUnlocked -> unlockDiary(onUnlocked) },
                             focusId = destination.focusId.takeIf { destination.focusKind == SearchKind.DIARY },
@@ -2073,6 +2121,7 @@ fun AppGoodWordsApp(
                                 GoalDetailScreen(
                                     modifier = Modifier.padding(innerPadding),
                                     track = track,
+                                    connectionsHost = connectionsHost,
                                     timer = goalTimer.takeIf { timerGoal != null },
                                     timerGoalTitle = timerGoal?.goal?.title,
                                     onAddTime = { minutes, note -> viewModel.addGoalTime(track.goal.id, minutes, note) },
@@ -2162,6 +2211,7 @@ fun AppGoodWordsApp(
                                 RoutineStatsScreen(
                                     modifier = Modifier.padding(innerPadding),
                                     routine = routine,
+                                    connectionsHost = connectionsHost,
                                     report = routineStats[routine.id]
                                         ?: RoutineStatsCalculator.build(routine, routineChecks, LocalDate.now()),
                                     today = LocalDate.now()
@@ -2335,6 +2385,18 @@ fun AppGoodWordsApp(
                         )
 
                         // 어제와 오늘(사용자가 고름, 2026-11-27 — 항목 카드 두 칸). 잠긴 일기는 그날 요약처럼 제목 대신 편 수만 둡니다.
+                        AppTab.MOOD_MAP -> {
+                            // 이 화면에서만 받습니다 — 받는 동안은 기록이 바뀔 때마다 날마다 한 것을 다시 묶습니다.
+                            val moodMapDays by viewModel.moodMapDays.collectAsStateWithLifecycle()
+                            MoodMapScreen(
+                                modifier = Modifier.padding(innerPadding),
+                                days = moodMapDays,
+                                aiEnabled = aiFeedbackSettings.moodMapAi,
+                                onAsk = { report -> viewModel.askMoodMap(report) },
+                                onOpenDay = { date -> viewModel.openDay(date) }
+                            )
+                        }
+
                         AppTab.DAY_COMPARE -> DayCompareScreen(
                             modifier = Modifier.padding(innerPadding),
                             pair = dayPair,

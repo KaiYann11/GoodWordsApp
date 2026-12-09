@@ -149,7 +149,8 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 | 색·글자·모서리·움직임·진동 | `ui/theme`(`Color`·`Type`·`Theme`·`Motion`) · `ui/screen/Feedback.kt` |
 | 걸은 날(정한 걸음 수 이상 **또는** 걷기를 기록한 날 — 사용자가 정함, 2026-11-07) | `Walking`(`walkedDays`·`stepsByDate`·AI에 가는 한 줄 `factLine`). 하루의 걸음·점수·연속·홈 카드·AI가 모두 여기서 셉니다 |
 | 지나온 길의 꼴(구글 polyline, 소수 다섯째 자리) | 앱 `WalkPath` · 웹 `decodePolyline` · 서버 `normalizeWalk`(글자만 확인) |
-| 이어진 기록 — 직접 이은 것·이름이 나온 곳(좋아하는 것·롤모델·책·루틴의 이름만, 두 글자 이상 — 사용자가 정함, 2026-11-12) | `RecordIndex.connectionsOf` · 줄 셈 `RecordLinks` · 이름 견주기 앱 `Mentions`·웹 `mentions` |
+| 이어진 기록 — 직접 이은 것·이름이 나온 곳(좋아하는 것·롤모델·책·루틴의 이름만, 두 글자 이상 — 사용자가 정함, 2026-11-12) | `RecordIndex.connectionsOf` · 줄 셈 `RecordLinks` · 이름 견주기 앱 `Mentions`·웹 `mentions` · 웹 지도 탭 `webRecordIndex`·`webConnectionsOf`·`webGraphEdges`. 화면마다 칸·단추·창은 `RecordConnectionsHost`(앱 한 곳 `AppGoodWordsApp`에서 만들어 넘김 — 1.36.0) — 새 기록 화면에 붙일 때도 그것을 받습니다. 상세가 없는 목록(일기·할 일·책)은 고치기 창이 아니라 카드 단추 → `RecordConnectionsDialog`(창 안에 두면 이어진 기록을 열 때 고치던 글이 사라집니다) |
+| 기분 지도(그런 날 — 행복한 순간을 남긴 날, 또는 그 기분이 **한 번이라도** 있었던 날 `DayMood.feltByDate` · 평소 — 기분이나 순간을 남긴 모든 날 · 한 것만 셈 · 3일 미만이면 견주지 않음 · 차이 10%p · 좋아하는 것은 순간에서만, 일기 글은 훑지 않음 — 사용자가 고름, 2026-12-09) | 앱 `MoodMap`(`days`·`report`·`counts`) · 웹 `moodMapDays`·`moodMapReport`(같은 수를 말해야 합니다 — `MoodMapTest`와 web.test.mjs "기분 지도"가 같은 예를 씁니다) · AI에게 묻기 `MoodMapPrompt`(지도에 보이는 이름·숫자만, 날짜 없음) · 스위치 `AiFeedbackSettings.moodMapAi`(기본 꺼짐) |
 | 행복한 순간의 날짜·이름 · 좋아하는 것의 갈래 차례·있었던 순간 수 | 앱 `Happy`(`momentTime`·`titleOf`·`groupLikes`·`momentCounts`) · 웹 `likeGroups`. 순간 화면의 "같은 날"은 그날 요약과 같은 `DayScoreCalculator.digest`입니다 |
 
 ## 함께 고쳐야 하는 것

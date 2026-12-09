@@ -46,8 +46,13 @@ import com.codex.appgoodwords.data.FeedbackWriter
 import com.codex.appgoodwords.data.GoalTracking
 import com.codex.appgoodwords.data.GrowthReportEntity
 import com.codex.appgoodwords.data.LinkMetadata
+import com.codex.appgoodwords.data.MoodMap
+import com.codex.appgoodwords.data.MoodMapDays
+import com.codex.appgoodwords.data.MoodMapPrompt
+import com.codex.appgoodwords.data.MoodMapReport
 import com.codex.appgoodwords.data.MoodPractice
 import com.codex.appgoodwords.data.OnThisDay
+import com.codex.appgoodwords.data.RecordLinkEntity
 import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.ReminderSettings
 import com.codex.appgoodwords.data.ReportPeriod
@@ -104,6 +109,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -698,6 +704,50 @@ class MainViewModel(
             moodLogs = logs
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * 기분 지도의 바탕 — 날마다 한 것과 그날 있었던 기분들([MoodMap.days], 사용자가 고름, 2026-12-09). 칩을 바꿀 때는
+     * 다시 훑지 않고 화면이 [MoodMap.report]만 부릅니다. 기록이 많으면 오래 걸려 기본 스레드에서 셉니다.
+     */
+    val moodMapDays = combine(
+        combine(moodLogs, diaries, allItems, recordLinks) { logs, diaryList, items, links ->
+            MoodMapRecords(logs, diaryList, items, links)
+        },
+        combine(routines, routineChecks, todos, bookReadingLogs, walkRecords) { routineList, checks, todoList, logs, walkData ->
+            MoodMapActs(routineList, checks, todoList, logs, walkData)
+        }
+    ) { records, acts ->
+        MoodMap.days(
+            moodLogs = records.moodLogs,
+            diaries = records.diaries,
+            items = records.items,
+            links = records.links,
+            routines = acts.routines,
+            routineChecks = acts.checks,
+            todos = acts.todos,
+            readingLogs = acts.readingLogs,
+            walkRecords = acts.walkRecords
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoodMapDays.EMPTY)
+
+    /**
+     * 기분 지도를 AI에게 묻습니다. 설정의 스위치(기본 꺼짐)를 켰을 때만, 누를 때만 묻습니다. 나가는 것은 지도에 보이는
+     * 이름과 숫자뿐이고([MoodMapPrompt]) 답은 저장하지 않습니다.
+     */
+    suspend fun askMoodMap(report: MoodMapReport): Result<String> = runCatching {
+        val aiSettings = container.settingsStore.getAiFeedbackSettings()
+        check(aiSettings.moodMapAi) { "설정 → AI에서 '기분 지도를 AI에게 묻기'를 켜 주세요." }
+        val answer = container.aiFeedbackClient.ask(
+            system = MoodMapPrompt.systemPrompt(),
+            user = MoodMapPrompt.userPrompt(report),
+            model = container.aiModels.requestModel(aiSettings),
+            aiSettings = aiSettings,
+            syncSettings = container.settingsStore.getServerSyncSettings()
+        )
+        container.aiModels.recordAnswer(aiSettings, answer)
+        MoodMapPrompt.parse(answer.text)
+    }
 
     /**
      * 지금 기분을 새로 남깁니다(사용자가 정함, 2026-10-29).
@@ -2111,4 +2161,21 @@ private data class StatsInputs(
     val todos: List<TodoEntity>,
     val books: List<BookEntity>,
     val moodLogs: List<MoodLogEntity>
+)
+
+/** 기분 지도에 넣을 기분·일기·보관함·이은 줄. combine이 한 번에 받는 수가 정해져 있어 묶습니다. */
+private data class MoodMapRecords(
+    val moodLogs: List<MoodLogEntity>,
+    val diaries: List<DiaryEntity>,
+    val items: List<ContentItemEntity>,
+    val links: List<RecordLinkEntity>
+)
+
+/** 기분 지도에 넣을 한 것들 — 루틴·체크·할 일·독서·걷기. */
+private data class MoodMapActs(
+    val routines: List<RoutineEntity>,
+    val checks: List<RoutineCheckEntity>,
+    val todos: List<TodoEntity>,
+    val readingLogs: List<BookReadingLogEntity>,
+    val walkRecords: WalkRecords
 )

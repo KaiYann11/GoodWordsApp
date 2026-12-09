@@ -530,3 +530,11 @@ button.chip.candidate.done { opacity: 0.75; }
 .dayTag.today { color: var(--primary); }
 .chip.glow { background: #e0f0ee; color: var(--primary-strong); box-shadow: 0 0 10px rgba(31, 111, 120, 0.25); }
 .muted { color: var(--muted); }
+
+/* 지도 탭 — 기분 지도·관계도(2026-12-09) */
+button.chip { cursor: pointer; }
+.chip.active { background: var(--primary); color: #fff; }
+.moodMapTable { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+.moodMapTable td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.moodMapTable td:last-child { text-align: right; white-space: nowrap; }
+.recordGraph { width: 100%; height: auto; background: var(--surface-alt); border-radius: 12px; margin: 8px 0; }

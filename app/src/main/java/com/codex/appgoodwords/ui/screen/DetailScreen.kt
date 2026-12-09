@@ -58,6 +58,7 @@ import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ConceptExplanation
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.RoutineEntity
 import java.time.Instant
 import java.time.ZoneId
@@ -91,7 +92,9 @@ fun DetailScreen(
     onAskConcept: () -> Unit = {},
     /** 서버에 올라간 사진을 받는 데 씁니다. 비어 있으면 그 사진은 "서버 연결 필요"로 보입니다. */
     serverUrl: String = "",
-    apiKey: String = ""
+    apiKey: String = "",
+    /** 이어진 기록(기록 연결 2단계). 없으면 칸을 두지 않습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -535,6 +538,12 @@ fun DetailScreen(
                         Text("할 일로")
                     }
                 }
+            }
+        }
+
+        connectionsHost?.let { host ->
+            item(key = "connections") {
+                RecordConnectionsPanel(ref = RecordRef.of(item), host = host)
             }
         }
     }

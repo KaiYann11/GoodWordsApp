@@ -51,6 +51,7 @@ import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.BookDraft
 import com.codex.appgoodwords.data.BookEntity
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.BookNotes
 
 internal const val bookAddButtonTag = "book_add_button"
@@ -108,7 +109,9 @@ fun BookScreen(
     /** 검색에서 고른 책. 그 자리로 굴려 주고 잠깐 강조합니다. */
     focusId: Long? = null,
     /** 사진에서 승인한 글귀 여러 개를 한 번에 넣습니다(알림 한 번). */
-    onExtractQuotes: (Long, List<String>, Int) -> Unit = { id, texts, page -> texts.forEach { onExtractQuote(id, it, page) } }
+    onExtractQuotes: (Long, List<String>, Int) -> Unit = { id, texts, page -> texts.forEach { onExtractQuote(id, it, page) } },
+    /** 이어진 기록(기록 연결 2단계). 카드에 "이어진 기록 N" 단추가 붙습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     var quotesBookSyncId by rememberSaveable { mutableStateOf<String?>(null) }
     val quotesBook = books.firstOrNull { it.syncId == quotesBookSyncId }
@@ -232,7 +235,8 @@ fun BookScreen(
                     onOpenQuotes = { quotesBookSyncId = book.syncId },
                     onOpenReview = { onOpenReview(book.id) },
                     onOpenProgress = { onOpenProgress(book.id) },
-                    onDelete = { pendingDelete = book }
+                    onDelete = { pendingDelete = book },
+                    connectionsHost = connectionsHost
                 )
             }
         }
@@ -253,7 +257,8 @@ fun BookScreen(
                     onOpenQuotes = { quotesBookSyncId = book.syncId },
                     onOpenReview = { onOpenReview(book.id) },
                     onOpenProgress = { onOpenProgress(book.id) },
-                    onDelete = { pendingDelete = book }
+                    onDelete = { pendingDelete = book },
+                    connectionsHost = connectionsHost
                 )
             }
         }
@@ -334,7 +339,8 @@ private fun BookCard(
     onExtract: () -> Unit,
     onDelete: () -> Unit,
     focused: Boolean = false,
-    focusKey: Any? = null
+    focusKey: Any? = null,
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     Card(
         modifier = Modifier
@@ -405,8 +411,8 @@ private fun BookCard(
             if (book.note.isNotBlank()) {
                 BookNote(bookId = book.id, note = book.note)
             }
-            if (quoteCount > 0 || readingDays > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (quoteCount > 0 || readingDays > 0 || connectionsHost != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (readingDays > 0) {
                         Text(
                             text = "읽은 날 ${readingDays}일",
@@ -420,6 +426,7 @@ private fun BookCard(
                             modifier = Modifier.testTag("book_quotes_${book.id}")
                         ) { Text("연결된 글귀 ${quoteCount}개 ›") }
                     }
+                    connectionsHost?.let { host -> ConnectionsTextButton(ref = RecordRef.of(book), host = host) }
                 }
             }
 

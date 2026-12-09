@@ -123,6 +123,7 @@ internal const val aiCoachBackgroundSwitchTag = "ai_coach_background_switch"
 internal const val aiCoachExactAlarmTag = "ai_coach_exact_alarm"
 /** 목표 탭에 적은 것을 AI에 함께 보낼지. */
 internal const val aiIncludeGoalsSwitchTag = "ai_include_goals_switch"
+internal const val aiMoodMapSwitchTag = "ai_mood_map_switch"
 internal const val aiCoachShortDayTag = "ai_coach_short_day"
 
 /** 이보다 짧은 동안 하루 몫을 다 쓰면 알려 줍니다(6시간). 그 뒤 하루가 길게 조용합니다. */
@@ -1538,6 +1539,24 @@ private fun AiFeedbackSection(
                         "한마디가 오늘 한 것을 그 방향과 이어 봅니다. 되새긴 기록과 시간 기록의 글은 보내지 않습니다."
                 } else {
                     "목표 탭에 적은 것은 보내지 않습니다. 켜면 돌아보기와 한마디가 그 방향을 알고 말합니다."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // 기분 지도의 *AI에게 물어보기*(사용자가 고름, 2026-12-09 — 기본 꺼짐). 누를 때만 묻습니다.
+            SettingSwitchRow(
+                title = "기분 지도를 AI에게 묻기",
+                checked = settings.moodMapAi,
+                onCheckedChange = { onChanged(settings.copy(moodMapAi = it)) },
+                modifier = Modifier.testTag(aiMoodMapSwitchTag)
+            )
+            Text(
+                text = if (settings.moodMapAi) {
+                    "기분 지도에 'AI에게 물어보기'가 생깁니다. 누를 때만 묻고, 지도에 보이는 것(기분 이름·날 수·루틴과 좋아하는 것의 " +
+                        "이름·비율)만 보냅니다. 날짜와 일기·순간의 글은 보내지 않고, 답은 저장하지 않습니다."
+                } else {
+                    "켜면 기분 지도에서 그런 날 무엇을 했는지 AI에게 짧게 물어볼 수 있습니다."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
