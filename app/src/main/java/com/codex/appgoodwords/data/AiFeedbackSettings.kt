@@ -41,6 +41,12 @@ data class AiFeedbackSettings(
      * 정합니다. 켜면 한마디와 돌아보기가 오늘 한 것을 그 방향과 이어 봅니다.
      */
     val includeGoals: Boolean = false,
+    /**
+     * 기분 지도에서 AI에게 물어볼 수 있게 할지([MoodMapPrompt]).
+     *
+     * 기본은 꺼짐입니다(사용자가 고름, 2026-12-09). 켜야 지도에 *AI에게 물어보기*가 보이고, 누를 때만 묻습니다.
+     */
+    val moodMapAi: Boolean = false,
     /** 마지막으로 피드백을 만든 시각. 주기가 돌아왔는지 볼 때 씁니다. */
     val lastRunAt: Long = 0L,
     /** 마지막 실패 사유. 배경에서 돌다 실패하면 화면에 뜨지 않아 따로 남깁니다. */

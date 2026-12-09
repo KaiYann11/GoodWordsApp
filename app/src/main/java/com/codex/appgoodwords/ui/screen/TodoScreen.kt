@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.codex.appgoodwords.data.TodoBucket
 import com.codex.appgoodwords.data.TodoBuckets
 import com.codex.appgoodwords.data.TodoDraft
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.TodoEntity
 import com.codex.appgoodwords.data.TodoRepeatKind
 import com.codex.appgoodwords.data.TodoRepeats
@@ -123,7 +124,9 @@ fun TodoScreen(
     focusId: Long? = null,
     /** 서버에 올라간 사진은 접속 키를 실어 받습니다([attachmentImageRequest]). */
     serverUrl: String = "",
-    apiKey: String = ""
+    apiKey: String = "",
+    /** 이어진 기록(기록 연결 2단계). 줄마다 고리 단추가 붙습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     var editing by remember { mutableStateOf<TodoDraft?>(null) }
     var pendingDelete by remember { mutableStateOf<TodoEntity?>(null) }
@@ -316,7 +319,8 @@ fun TodoScreen(
                     onDelete = { pendingDelete = todo },
                     onOpenImage = { index -> viewing = todo.imageUris to index },
                     serverUrl = serverUrl,
-                    apiKey = apiKey
+                    apiKey = apiKey,
+                    connectionsHost = connectionsHost
                 )
             }
         }
@@ -382,7 +386,8 @@ private fun TodoRow(
     serverUrl: String,
     apiKey: String,
     focused: Boolean = false,
-    focusKey: Any? = null
+    focusKey: Any? = null,
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     Card(
         modifier = Modifier
@@ -437,6 +442,7 @@ private fun TodoRow(
                         )
                     }
                 }
+                connectionsHost?.let { host -> ConnectionsIconButton(ref = RecordRef.of(todo), host = host) }
                 TextButton(onClick = onEdit) { Text("고치기") }
                 IconButton(onClick = onDelete) {
                     Icon(imageVector = Icons.Outlined.Delete, contentDescription = "할 일 지우기")

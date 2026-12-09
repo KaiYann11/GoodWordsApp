@@ -755,3 +755,116 @@ test("책 카드의 연결된 글귀는 그 책 syncId로만 모아 쪽 차례�
   assert.doesNotMatch(app.innerHTML, /같은 제목 다른 책/);
   assert.match(app.innerHTML, /data-action="edit-book-quote" data-id="2"/);
 });
+
+/** 지도 탭(기분 지도·관계도)의 셈과 그림을 떼어 와 돌립니다. 앱 `MoodMapTest`·`RecordConnectionsTest`와 같은 규칙이어야 합니다. */
+async function loadMap(snapshot, extraState = {}) {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const app = { innerHTML: "" };
+  const localIso = (timestamp) => {
+    const date = new Date(timestamp || 0);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  const context = vm.createContext({
+    app,
+    state: { snapshot: { items: [], recordLinks: [], diaries: [], moodLogs: [], routines: [], routineChecks: [], todos: [], books: [],
+      bookReadingLogs: [], stepCounts: [], walks: [], ...snapshot }, ...extraState },
+    likeCategories: [],
+    pad2: (value) => String(value).padStart(2, "0"),
+    dayIso: localIso,
+    labelForType: (type) => ({ HAPPY_MOMENT: "행복한 순간", LIKE: "좋아하는 것", QUOTE: "글귀" }[type] || type),
+    diaryDisplayTitle: (diary) => diary.title || String(diary.body || "").slice(0, 30) || diary.entryDate,
+    formatWalkDistance: (meters) => `${(meters / 1000).toFixed(1)}km`,
+    empty: (value) => `<div class="empty">${value}</div>`,
+  });
+  vm.runInContext(source.slice(source.indexOf("const moodOptions ="), source.indexOf("const app =")), context);
+  vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("function attr(")), context);
+  vm.runInContext(source.slice(source.indexOf("function attr("), source.indexOf("function attr(") + 400).split("\n}\n")[0] + "\n}\n", context);
+  vm.runInContext(source.slice(source.indexOf("function walkDays("), source.indexOf("function walkClock(")), context);
+  const start = source.indexOf("function linkedSyncIds(");
+  const end = source.indexOf("function renderPrinciples(");
+  assert.ok(start >= 0 && end > start, "지도 탭 토막을 찾지 못했습니다.");
+  vm.runInContext(source.slice(start, end), context);
+  return { app, context };
+}
+
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const mapAt = (day, hour = 9) => new Date(`${day}T${String(hour).padStart(2, "0")}:00:00`).getTime();
+const mapLog = (day, mood) => ({ syncId: `mood-${day}-${mood}`, entryDate: day, mood, createdAt: mapAt(day), updatedAt: mapAt(day) });
+
+test("기분 지도는 고른 기분의 날에 평소보다 자주·덜 한 것을 앱과 같은 수로 셈한다", async () => {
+  const sad = ["2026-12-01", "2026-12-02", "2026-12-03"];
+  const good = ["2026-12-04", "2026-12-05", "2026-12-06"];
+  const { context } = await loadMap({
+    moodLogs: [...sad.map((day) => mapLog(day, "SAD")), ...good.map((day) => mapLog(day, "GOOD"))],
+    routineChecks: [
+      ...sad.map((day) => ({ routineSyncId: "phone", routineTitle: "늦게까지 폰 정리", checkedAt: mapAt(day) })),
+      ...good.map((day) => ({ routineSyncId: "walk", routineTitle: "아침 산책", checkedAt: mapAt(day) })),
+    ],
+  });
+  const report = context.moodMapReport(context.moodMapDays(context.state.snapshot), "SAD");
+
+  assert.equal(report.enoughDays, true);
+  assert.deepEqual(plain([...report.dates]), ["2026-12-03", "2026-12-02", "2026-12-01"]);
+  assert.equal(report.baseDayCount, 6);
+  assert.deepEqual(plain(report.more.map((f) => [f.label, f.rate, f.baseRate])), [["늦게까지 폰 정리", 1, 0.5]]);
+  assert.deepEqual(plain(report.less.map((f) => [f.label, f.days])), [["아침 산책", 0]]);
+});
+
+test("기분 지도: 날이 적으면 견주지 않고, 행복한 순간을 고르면 그날 순간의 좋아하는 것을 센다", async () => {
+  const few = await loadMap({ moodLogs: [mapLog("2026-12-01", "ANGRY"), mapLog("2026-12-02", "ANGRY"), mapLog("2026-12-03", "GOOD")] });
+  assert.equal(few.context.moodMapReport(few.context.moodMapDays(few.context.state.snapshot), "ANGRY").enoughDays, false);
+
+  const moment = (syncId, day, body) => ({ syncId, type: "HAPPY_MOMENT", title: body, body, createdAt: mapAt(day, 12) });
+  const { context, app } = await loadMap({
+    items: [
+      moment("m1", "2026-12-01", "카페에서 커피 한 잔"),
+      moment("m2", "2026-12-02", "커피 마시며 책"),
+      moment("m3", "2026-12-03", "그냥 좋았다"),
+      { syncId: "coffee", type: "LIKE", title: "커피", body: "" },
+      { syncId: "sea", type: "LIKE", title: "바다", body: "" },
+    ],
+    recordLinks: [{ syncId: "l1", fromKind: "CONTENT_ITEM", fromSyncId: "m3", toKind: "CONTENT_ITEM", toSyncId: "sea" }],
+    moodLogs: ["04", "05", "06", "07", "08", "09"].map((d) => mapLog(`2026-12-${d}`, "NEUTRAL")),
+    // 일기 글은 좋아하는 것을 찾으려 훑지 않습니다.
+    diaries: [{ syncId: "d", entryDate: "2026-12-04", body: "커피를 마셨다", mood: "" }],
+  }, { activeTab: "map", mapView: "mood", mapPick: "MOMENT" });
+  const report = context.moodMapReport(context.moodMapDays(context.state.snapshot), "MOMENT");
+  assert.equal(report.baseDayCount, 9);
+  assert.deepEqual(plain(report.likes.map((like) => [like.name, like.days])), [["커피", 2], ["바다", 1]]);
+  assert.ok(![...report.more, ...report.less].some((f) => f.key === "moment"));
+
+  context.renderMap();
+  assert.match(app.innerHTML, /♡ 행복한 순간을 남긴 날 · 3일/);
+  assert.match(app.innerHTML, /data-action="map-pick" data-key="SAD">😢 슬픔 0/);
+  assert.match(app.innerHTML, /♡ 커피 2일/);
+  assert.doesNotMatch(app.innerHTML, /<input|<form|<textarea/);
+});
+
+test("관계도는 직접 이은 것과 이름이 나온 곳을 앱과 같은 규칙으로 잇고, 고른 기록의 이어진 기록을 보여 준다", async () => {
+  const snapshot = {
+    items: [
+      { syncId: "like", type: "LIKE", title: "노을", body: "", createdAt: 3 },
+      { syncId: "quote", type: "QUOTE", title: "<b>글귀</b>", body: "", createdAt: 1 },
+    ],
+    diaries: [{ syncId: "diary", entryDate: "2026-12-01", title: "퇴근길", body: "노을이 예뻤다", answers: [] }],
+    routines: [{ syncId: "r", title: "독", createdAt: 2 }],
+    recordLinks: [{ syncId: "l", fromKind: "CONTENT_ITEM", fromSyncId: "quote", toKind: "CONTENT_ITEM", toSyncId: "like" },
+      // 지운 기록을 가리키는 줄은 보여 주지 않습니다.
+      { syncId: "gone", fromKind: "DIARY", fromSyncId: "missing", toKind: "CONTENT_ITEM", toSyncId: "like" }],
+  };
+  const { context, app } = await loadMap(snapshot, { activeTab: "map", mapView: "graph", mapFocus: "CONTENT_ITEM:like" });
+  const index = context.webRecordIndex(context.state.snapshot);
+  const connections = context.webConnectionsOf(index, snapshot.recordLinks, "CONTENT_ITEM:like");
+  assert.deepEqual(plain(connections.direct.map((r) => r.key)), ["CONTENT_ITEM:quote"]);
+  assert.deepEqual(plain(connections.mentions.map((r) => r.key)), ["DIARY:diary"]);
+  // 한 글자 이름("독")은 견주지 않습니다.
+  assert.equal(context.webGraphEdges(index, snapshot.recordLinks).length, 2);
+
+  context.renderMap();
+  assert.match(app.innerHTML, /<svg class="recordGraph"/);
+  assert.match(app.innerHTML, /좋아하는 것 · 노을 — 이어진 기록/);
+  assert.match(app.innerHTML, /직접 이은 것/);
+  assert.match(app.innerHTML, /이름이 나온 곳/);
+  assert.match(app.innerHTML, /&lt;b&gt;글귀&lt;\/b&gt;/);
+  assert.doesNotMatch(app.innerHTML, /<b>글귀/);
+});

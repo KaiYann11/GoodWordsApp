@@ -91,6 +91,27 @@ object DayMood {
             .filterValues { it.settled }
             .mapValues { (_, entry) -> entry.mood }
 
+    /**
+     * 그날 **한 번이라도 남긴** 기분들 — 찍은 것과 일기에 딸린 것을 모두. 기분 지도가 "슬픔을 느낀 날"을 고를 때 씁니다.
+     *
+     * 그날의 기분([byDate])은 마지막 것 하나라, 낮에 슬펐다가 저녁에 괜찮아진 날은 슬픈 날로 잡히지 않습니다.
+     * 기분 지도는 그 기분이 **있었던** 날을 보려는 것이라 하루가 여러 기분에 들 수 있습니다(사용자가 고름, 2026-12-09).
+     */
+    fun feltByDate(logs: List<MoodLogEntity>, diaries: List<DiaryEntity>): Map<LocalDate, Set<DiaryMood>> {
+        val felt = mutableMapOf<LocalDate, MutableSet<DiaryMood>>()
+        diaries.forEach { diary ->
+            val date = parseDate(diary.entryDate) ?: return@forEach
+            val mood = diary.moodOption ?: return@forEach
+            felt.getOrPut(date) { mutableSetOf() }.add(mood)
+        }
+        logs.forEach { log ->
+            val date = parseDate(log.entryDate) ?: return@forEach
+            val mood = log.moodOption ?: return@forEach
+            felt.getOrPut(date) { mutableSetOf() }.add(mood)
+        }
+        return felt
+    }
+
     /** 그날 찍은 흐름. 같은 시각이면 생성 시각·syncId로 정해 기기와 입력 순서에 흔들리지 않습니다. */
     fun logsOn(logs: List<MoodLogEntity>, date: LocalDate): List<MoodLogEntity> = logs
         .filter { it.entryDate == date.toString() }

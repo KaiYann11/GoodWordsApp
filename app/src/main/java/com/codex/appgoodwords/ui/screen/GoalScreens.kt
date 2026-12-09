@@ -68,6 +68,7 @@ import com.codex.appgoodwords.data.GoalTimeLogEntity
 import com.codex.appgoodwords.data.GoalTimer
 import com.codex.appgoodwords.data.GoalTrack
 import com.codex.appgoodwords.data.HomeGoalLine
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.RoutineEntity
 import com.codex.appgoodwords.data.RoutineOrder
 import java.time.Instant
@@ -403,7 +404,9 @@ fun GoalDetailScreen(
     onDeleteTime: suspend (Long) -> Result<Int> = { Result.success(0) },
     onStartTimer: () -> Unit = {},
     onStopTimer: () -> Unit = {},
-    onDiscardTimer: () -> Unit = {}
+    onDiscardTimer: () -> Unit = {},
+    /** 이어진 기록(기록 연결 2단계). 없으면 칸을 두지 않습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     val goal = track.goal
     val tab = GoalTab.of(goal.type)
@@ -671,6 +674,11 @@ fun GoalDetailScreen(
                     }
                 }
             )
+        }
+        connectionsHost?.let { host ->
+            item(key = "connections") {
+                RecordConnectionsPanel(ref = RecordRef.of(goal), host = host)
+            }
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.RoutineEntity
 import com.codex.appgoodwords.data.RoutineSchedule
 import com.codex.appgoodwords.data.RoutineStatsCalculator
@@ -71,7 +72,9 @@ fun RoutineStatsScreen(
     routine: RoutineEntity,
     report: RoutineStatsReport,
     today: LocalDate,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 이어진 기록(기록 연결 2단계). 없으면 칸을 두지 않습니다. */
+    connectionsHost: RecordConnectionsHost? = null
 ) {
     LazyColumn(
         modifier = modifier
@@ -93,6 +96,9 @@ fun RoutineStatsScreen(
         } else {
             item { WeekdayCard(report = report) }
             item { RecentWeeksCard(report = report, today = today) }
+        }
+        connectionsHost?.let { host ->
+            item(key = "connections") { RecordConnectionsPanel(ref = RecordRef.of(routine), host = host) }
         }
     }
 }
