@@ -126,6 +126,7 @@ import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.ui.screen.RecordGraphDialog
 import com.codex.appgoodwords.ui.screen.HappyDetailScreen
 import com.codex.appgoodwords.ui.screen.MoodMapScreen
+import com.codex.appgoodwords.ui.screen.YearReviewScreen
 import com.codex.appgoodwords.ui.screen.RecordConnectionsDialog
 import com.codex.appgoodwords.ui.screen.RecordConnectionsHost
 import com.codex.appgoodwords.ui.screen.HappyMomentList
@@ -242,6 +243,8 @@ private enum class AppTab(
      * 보관함 행복 칸의 *기분 지도 보기*에서 엽니다. 하단 바에는 없습니다.
      */
     MOOD_MAP("기분 지도"),
+    /** 올해 돌아보기(1.37.0) — 홈 돌아보기 칸의 카드(12월·1월) 또는 칸 아래 작은 문에서 엽니다. 하단 바에는 없습니다. */
+    YEAR_REVIEW("올해 돌아보기"),
     /** 검색은 어느 탭에서나 위쪽 돋보기로 엽니다. 다섯 기능을 한 번에 찾아 하단 바에 두지 않았습니다. */
     SEARCH("검색"),
     SETTINGS("설정"),
@@ -1334,6 +1337,7 @@ fun AppGoodWordsApp(
                                                 AppTab.DAY_CLOSE -> Icons.Outlined.EditNote
                                                 AppTab.DAY_COMPARE -> Icons.Outlined.AutoAwesome
                                                 AppTab.MOOD_MAP -> Icons.AutoMirrored.Outlined.LibraryBooks
+                                                AppTab.YEAR_REVIEW -> Icons.Outlined.AutoAwesome
                                                 AppTab.SEARCH -> Icons.Outlined.Search
                                                 AppTab.SETTINGS, AppTab.SYNC_BACKUPS -> Icons.Outlined.Settings
                                             },
@@ -1573,6 +1577,7 @@ fun AppGoodWordsApp(
                             // 글귀 아래 어제보다 띠(사용자가 고름, 2026-11-27). 두 날 모두 비었으면 띠가 없습니다.
                             dayStrip = remember(dayPair) { dayPair?.let { DayComparisons.strip(it.comparison) } },
                             onOpenCompare = { pushRoute(tabRoute(AppTab.DAY_COMPARE)) },
+                            onOpenYearReview = { pushRoute(tabRoute(AppTab.YEAR_REVIEW)) },
                             memories = if (diaryLocked) onThisDay.filter { it.kind != SearchKind.DIARY } else onThisDay,
                             moodPractice = moodPractice,
                             todayMood = todayMood,
@@ -2394,6 +2399,17 @@ fun AppGoodWordsApp(
                                 aiEnabled = aiFeedbackSettings.moodMapAi,
                                 onAsk = { report -> viewModel.askMoodMap(report) },
                                 onOpenDay = { date -> viewModel.openDay(date) }
+                            )
+                        }
+
+                        AppTab.YEAR_REVIEW -> {
+                            // 이 화면에서만 받습니다. 해를 바꾸면 화면이 같은 기록으로 다시 셉니다.
+                            val yearReviewSource by viewModel.yearReviewSource.collectAsStateWithLifecycle()
+                            YearReviewScreen(
+                                modifier = Modifier.padding(innerPadding),
+                                source = yearReviewSource,
+                                aiEnabled = aiFeedbackSettings.yearReviewAi,
+                                onAsk = { summary -> viewModel.askYearReview(summary) }
                             )
                         }
 

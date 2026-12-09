@@ -112,6 +112,39 @@ object DayMood {
         return felt
     }
 
+    /**
+     * 달력 한 칸에 칠할 그날의 기분 — **가장 많이 찍은 기분, 같으면 늦게 찍은 것**(사용자가 고름, 2026-12-10, 기분 지도 달력).
+     *
+     * 찍은 기분이 있는 날은 그것만 셉니다(위 규칙 1 — 톡 찍은 것이 먼저). 없으면 그날 일기의 기분을 같은 규칙으로 셉니다.
+     * [byDate]는 마지막 것 하나라 아침 내내 좋다가 밤에 한 번 지친 날을 지친 날로 칠하는데, 달력은 한 달을 훑어보는 자리라
+     * 그날을 가장 많이 채운 기분을 보여 줍니다.
+     */
+    fun mostFeltByDate(logs: List<MoodLogEntity>, diaries: List<DiaryEntity>): Map<LocalDate, DiaryMood> {
+        val byDate = mutableMapOf<LocalDate, DiaryMood>()
+        diaries
+            .mapNotNull { diary ->
+                val date = parseDate(diary.entryDate) ?: return@mapNotNull null
+                val mood = diary.moodOption ?: return@mapNotNull null
+                Triple(date, mood, diary.createdAt)
+            }
+            .groupBy({ it.first }, { it.second to it.third })
+            .forEach { (date, sameDay) -> byDate[date] = mostOf(sameDay) }
+        logs
+            .mapNotNull { log ->
+                val mood = log.moodOption ?: return@mapNotNull null
+                parseDate(log.entryDate)?.let { Triple(it, mood, recordedAt(log)) }
+            }
+            .groupBy({ it.first }, { it.second to it.third })
+            .forEach { (date, sameDay) -> byDate[date] = mostOf(sameDay) }
+        return byDate
+    }
+
+    /** 가장 많은 기분. 같은 수면 그 기분을 마지막으로 남긴 때가 늦은 쪽입니다. */
+    private fun mostOf(sameDay: List<Pair<DiaryMood, Long>>): DiaryMood =
+        sameDay.groupBy({ it.first }, { it.second })
+            .maxWith(compareBy<Map.Entry<DiaryMood, List<Long>>> { it.value.size }.thenBy { it.value.max() })
+            .key
+
     /** 그날 찍은 흐름. 같은 시각이면 생성 시각·syncId로 정해 기기와 입력 순서에 흔들리지 않습니다. */
     fun logsOn(logs: List<MoodLogEntity>, date: LocalDate): List<MoodLogEntity> = logs
         .filter { it.entryDate == date.toString() }

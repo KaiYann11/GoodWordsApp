@@ -64,6 +64,7 @@ class SettingsStore(
         val aiIncludeDiaryBody = booleanPreferencesKey("ai_include_diary_body")
         val aiIncludeGoals = booleanPreferencesKey("ai_include_goals")
         val aiMoodMap = booleanPreferencesKey("ai_mood_map")
+        val aiYearReview = booleanPreferencesKey("ai_year_review")
         val aiLastRunAt = longPreferencesKey("ai_last_run_at")
         val aiLastError = stringPreferencesKey("ai_last_error")
         val aiNudgeEnabled = booleanPreferencesKey("ai_nudge_enabled")
@@ -205,6 +206,7 @@ class SettingsStore(
             includeDiaryBody = preferences[Keys.aiIncludeDiaryBody] ?: false,
             includeGoals = preferences[Keys.aiIncludeGoals] ?: false,
             moodMapAi = preferences[Keys.aiMoodMap] ?: false,
+            yearReviewAi = preferences[Keys.aiYearReview] ?: false,
             lastRunAt = preferences[Keys.aiLastRunAt] ?: 0L,
             lastError = preferences[Keys.aiLastError].orEmpty(),
             // 알림은 기본으로 켭니다. 오래 뜸해졌다는 것은 알려 주는 편이 낫고, 값도 들지 않습니다.
@@ -458,6 +460,7 @@ class SettingsStore(
             preferences[Keys.aiIncludeDiaryBody] = settings.includeDiaryBody
             preferences[Keys.aiIncludeGoals] = settings.includeGoals
             preferences[Keys.aiMoodMap] = settings.moodMapAi
+            preferences[Keys.aiYearReview] = settings.yearReviewAi
             preferences[Keys.aiNudgeEnabled] = settings.nudgeEnabled
             preferences[Keys.aiCoachEnabled] = settings.coachEnabled
             preferences[Keys.aiCoachAskLimit] = settings.askLimit

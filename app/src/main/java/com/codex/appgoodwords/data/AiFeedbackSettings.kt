@@ -47,6 +47,10 @@ data class AiFeedbackSettings(
      * 기본은 꺼짐입니다(사용자가 고름, 2026-12-09). 켜야 지도에 *AI에게 물어보기*가 보이고, 누를 때만 묻습니다.
      */
     val moodMapAi: Boolean = false,
+    /**
+     * 올해 돌아보기에서 AI에게 한 해 편지를 받을 수 있게 할지([YearReviewPrompt]). 기본은 꺼짐입니다(2026-12-10 — 기분 지도와 같은 길).
+     */
+    val yearReviewAi: Boolean = false,
     /** 마지막으로 피드백을 만든 시각. 주기가 돌아왔는지 볼 때 씁니다. */
     val lastRunAt: Long = 0L,
     /** 마지막 실패 사유. 배경에서 돌다 실패하면 화면에 뜨지 않아 따로 남깁니다. */

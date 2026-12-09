@@ -81,6 +81,7 @@ import com.codex.appgoodwords.data.RoutineCheckEntity
 import com.codex.appgoodwords.data.RoutineEntity
 import com.codex.appgoodwords.data.RoutineNudge
 import com.codex.appgoodwords.data.StatsSummary
+import com.codex.appgoodwords.data.YearReview
 import com.codex.appgoodwords.ui.theme.Indigo
 import java.time.LocalDate
 import java.time.YearMonth
@@ -91,6 +92,8 @@ import kotlinx.coroutines.launch
 
 internal const val feedbackCardTag = "home_feedback_card"
 internal const val growthTeaserTag = "home_growth_teaser"
+internal const val yearReviewTeaserTag = "home_year_review_teaser"
+internal const val yearReviewDoorTag = "home_year_review_door"
 internal const val onThisDayCardTag = "home_on_this_day"
 internal const val moodPracticeCardTag = "home_mood_practice"
 internal const val homeCaptureButtonTag = "home_capture_button"
@@ -236,7 +239,10 @@ fun HomeScreen(
      */
     dayStrip: DayStrip? = null,
     /** 어제와 오늘 화면을 엽니다(띠·돌아보기의 어제보다 카드). */
-    onOpenCompare: () -> Unit = {}
+    onOpenCompare: () -> Unit = {},
+    /** 올해 돌아보기(1.37.0). 12월·1월에는 돌아보기 칸 맨 위 카드, 다른 달에는 칸 아래 작은 문입니다. */
+    onOpenYearReview: () -> Unit = {},
+    yearReviewToday: LocalDate = LocalDate.now()
 ) {
     var selectedMonthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -412,6 +418,13 @@ fun HomeScreen(
                         // 앞에서부터 시간의 폭이 넓어집니다 — 오늘 점수, 요즘, 지난 이맘때, AI가 정리한 기간, 통계.
                         HomeTab.LOOK_BACK -> {
                             var rise = 0
+                            val yearSeason = YearReview.isSeason(yearReviewToday)
+                            // 한 해가 끝나 가는 12월과 막 끝난 1월에는 맨 위에(사용자가 고름, 2026-12-10).
+                            if (yearSeason) {
+                                RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
+                                    YearReviewTeaserCard(year = YearReview.defaultYear(yearReviewToday), onOpen = onOpenYearReview)
+                                }
+                            }
                             if (todayScore != null && scoreTrend != null) {
                                 RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
                                     DayScoreCard(
@@ -444,6 +457,13 @@ fun HomeScreen(
 
                             RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
                                 GrowthTeaserCard(report = latestReport, onOpen = onOpenGrowth)
+                            }
+
+                            if (!yearSeason) {
+                                TextButton(
+                                    onClick = onOpenYearReview,
+                                    modifier = Modifier.testTag(yearReviewDoorTag)
+                                ) { Text("${YearReview.defaultYear(yearReviewToday)}년 돌아보기 ›") }
                             }
 
                             InsightsToggle(expanded = showInsights, onToggle = { showInsights = !showInsights })
@@ -716,6 +736,32 @@ private fun GrowthTeaserCard(
             FilledTonalButton(onClick = onOpen) {
                 Text(if (report == null) "받아 보기" else "돌아보기 열기")
             }
+        }
+    }
+}
+
+/** 올해 돌아보기로 가는 카드 — 12월·1월에만 돌아보기 칸 맨 위에 둡니다. 숫자는 열었을 때 셉니다. */
+@Composable
+private fun YearReviewTeaserCard(year: Int, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(yearReviewTeaserTag),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = "${year}년 돌아보기", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "한 해 동안 읽은 글귀, 밟은 루틴, 다 읽은 책, 걸음, 기분과 행복한 순간을 숫자로 모았습니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(onClick = onOpen) { Text("한 해 보기") }
         }
     }
 }

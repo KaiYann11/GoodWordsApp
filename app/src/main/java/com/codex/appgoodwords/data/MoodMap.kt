@@ -76,7 +76,9 @@ class MoodMapDays internal constructor(
     /** 날마다 행복한 순간에 있었던 좋아하는 것(syncId). */
     internal val likesByDay: Map<LocalDate, Set<String>>,
     internal val labels: Map<String, String>,
-    internal val likeNames: Map<String, String>
+    internal val likeNames: Map<String, String>,
+    /** 달력 칸의 기분 — 그날 가장 많이 찍은 기분([DayMood.mostFeltByDate]). */
+    val calendar: Map<LocalDate, DiaryMood> = emptyMap()
 ) {
     /** 평소 — 기분이나 행복한 순간을 남긴 날. */
     val baseDays: Set<LocalDate> = moods.keys + momentDays
@@ -184,7 +186,8 @@ object MoodMap {
             momentDays = momentDays,
             likesByDay = likesByDay,
             labels = labels,
-            likeNames = likes.associate { it.syncId to it.title }
+            likeNames = likes.associate { it.syncId to it.title },
+            calendar = DayMood.mostFeltByDate(moodLogs, diaries)
         )
     }
 

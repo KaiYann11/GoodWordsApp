@@ -50,6 +50,9 @@ import com.codex.appgoodwords.data.MoodMap
 import com.codex.appgoodwords.data.MoodMapDays
 import com.codex.appgoodwords.data.MoodMapPrompt
 import com.codex.appgoodwords.data.MoodMapReport
+import com.codex.appgoodwords.data.YearReviewPrompt
+import com.codex.appgoodwords.data.YearReviewSource
+import com.codex.appgoodwords.data.YearReviewSummary
 import com.codex.appgoodwords.data.MoodPractice
 import com.codex.appgoodwords.data.OnThisDay
 import com.codex.appgoodwords.data.RecordLinkEntity
@@ -89,6 +92,7 @@ import com.codex.appgoodwords.data.TodoToggle
 import com.codex.appgoodwords.ui.screen.AppLockState
 import com.codex.appgoodwords.ui.screen.HomeQuote
 import com.codex.appgoodwords.ui.screen.HomeQuoteSwipe
+import com.codex.appgoodwords.widget.MoodWidget
 import com.codex.appgoodwords.widget.QuoteWidget
 import com.codex.appgoodwords.work.AppNotifications
 import com.codex.appgoodwords.work.WalkRecordingService
@@ -732,6 +736,51 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoodMapDays.EMPTY)
 
     /**
+     * 올해 돌아보기를 셀 기록들(1.37.0). 화면을 연 동안만 받고, 해를 바꾸는 셈은 화면이 [YearReview.of]로 합니다.
+     * 좋아하는 것은 기분 지도가 날마다 모은 것을 그대로 씁니다.
+     */
+    val yearReviewSource = combine(
+        combine(moodMapDays, historyEvents, books) { map, events, bookList -> Triple(map, events, bookList) },
+        combine(moodLogs, diaries, allItems) { logs, diaryList, items -> Triple(logs, diaryList, items) },
+        combine(routines, routineChecks, todos, bookReadingLogs, walkRecords) { routineList, checks, todoList, logs, walkData ->
+            MoodMapActs(routineList, checks, todoList, logs, walkData)
+        }
+    ) { (map, events, bookList), (logs, diaryList, items), acts ->
+        YearReviewSource(
+            items = items,
+            events = events,
+            routines = acts.routines,
+            routineChecks = acts.checks,
+            books = bookList,
+            readingLogs = acts.readingLogs,
+            walkRecords = acts.walkRecords,
+            diaries = diaryList,
+            moodLogs = logs,
+            todos = acts.todos,
+            moodMap = map
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YearReviewSource())
+
+    /**
+     * 올해 돌아보기의 한 해 편지. 설정의 스위치(기본 꺼짐)를 켰을 때만, 누를 때만 묻습니다. 나가는 것은 화면의 숫자와 이름뿐이고
+     * ([YearReviewPrompt]) 답은 저장하지 않습니다.
+     */
+    suspend fun askYearReview(summary: YearReviewSummary): Result<String> = runCatching {
+        val aiSettings = container.settingsStore.getAiFeedbackSettings()
+        check(aiSettings.yearReviewAi) { "설정 → AI에서 '올해 돌아보기를 AI에게 묻기'를 켜 주세요." }
+        val answer = container.aiFeedbackClient.ask(
+            system = YearReviewPrompt.systemPrompt(),
+            user = YearReviewPrompt.userPrompt(summary),
+            model = container.aiModels.requestModel(aiSettings),
+            aiSettings = aiSettings,
+            syncSettings = container.settingsStore.getServerSyncSettings()
+        )
+        container.aiModels.recordAnswer(aiSettings, answer)
+        YearReviewPrompt.parse(answer.text)
+    }
+
+    /**
      * 기분 지도를 AI에게 묻습니다. 설정의 스위치(기본 꺼짐)를 켰을 때만, 누를 때만 묻습니다. 나가는 것은 지도에 보이는
      * 이름과 숫자뿐이고([MoodMapPrompt]) 답은 저장하지 않습니다.
      */
@@ -759,12 +808,23 @@ class MainViewModel(
         // DB를 기다리는 사이 자정이 지나도 누른 날과 시각으로 남깁니다.
         val now = System.currentTimeMillis()
         val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
-        viewModelScope.launch { container.repository.saveMoodLog(date, mood, now) }
+        viewModelScope.launch {
+            container.repository.saveMoodLog(date, mood, now)
+            refreshMoodWidget()
+        }
     }
 
     /** 잘못 찍었을 때. 지운 표식을 남겨야 다음 병합에서 되살아나지 않습니다. */
     fun clearMoodLog(syncId: String) {
-        viewModelScope.launch { container.repository.clearMoodLog(syncId) }
+        viewModelScope.launch {
+            container.repository.clearMoodLog(syncId)
+            refreshMoodWidget()
+        }
+    }
+
+    /** 앱에서 찍거나 지운 기분이 기분 위젯(1.37.0)의 "오늘 …" 줄에도 바로 보이게. 위젯을 놓지 않았으면 아무 일도 없습니다. */
+    private suspend fun refreshMoodWidget() {
+        runCatching { MoodWidget().updateAll(container.appContext) }
     }
 
     /** 여기저기 붙여 둔 첨부를 한자리에. 파일을 옮기지 않고 주소만 모읍니다. */
