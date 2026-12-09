@@ -133,6 +133,19 @@
                 android:resource="@xml/routine_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.MoodWidgetReceiver"
+            android:exported="true"
+            android:label="@string/mood_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mood_widget_info" />
+        </receiver>
+
         <!--
             자판이 올라오면 창을 밀지 말고 줄입니다. 미는 방식(adjustPan)에서는 화면 위쪽이
             통째로 밀려 나가, 글을 쓰는 동안 제목 줄과 저장 버튼이 화면 밖으로 사라집니다.

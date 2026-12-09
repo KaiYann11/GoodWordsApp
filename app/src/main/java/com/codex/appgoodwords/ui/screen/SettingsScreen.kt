@@ -124,6 +124,7 @@ internal const val aiCoachExactAlarmTag = "ai_coach_exact_alarm"
 /** 목표 탭에 적은 것을 AI에 함께 보낼지. */
 internal const val aiIncludeGoalsSwitchTag = "ai_include_goals_switch"
 internal const val aiMoodMapSwitchTag = "ai_mood_map_switch"
+internal const val aiYearReviewSwitchTag = "ai_year_review_switch"
 internal const val aiCoachShortDayTag = "ai_coach_short_day"
 
 /** 이보다 짧은 동안 하루 몫을 다 쓰면 알려 줍니다(6시간). 그 뒤 하루가 길게 조용합니다. */
@@ -1557,6 +1558,24 @@ private fun AiFeedbackSection(
                         "이름·비율)만 보냅니다. 날짜와 일기·순간의 글은 보내지 않고, 답은 저장하지 않습니다."
                 } else {
                     "켜면 기분 지도에서 그런 날 무엇을 했는지 AI에게 짧게 물어볼 수 있습니다."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // 올해 돌아보기의 *AI에게 한 해 편지 받기*(2026-12-10 — 기본 꺼짐, 기분 지도와 같은 길). 누를 때만 묻습니다.
+            SettingSwitchRow(
+                title = "올해 돌아보기를 AI에게 묻기",
+                checked = settings.yearReviewAi,
+                onCheckedChange = { onChanged(settings.copy(yearReviewAi = it)) },
+                modifier = Modifier.testTag(aiYearReviewSwitchTag)
+            )
+            Text(
+                text = if (settings.yearReviewAi) {
+                    "올해 돌아보기에 'AI에게 한 해 편지 받기'가 생깁니다. 누를 때만 묻고, 화면의 숫자와 이름(루틴·책·좋아하는 것·글귀 " +
+                        "제목)만 보냅니다. 일기·순간의 글과 날짜는 보내지 않고, 답은 저장하지 않습니다."
+                } else {
+                    "켜면 올해 돌아보기에서 한 해의 숫자를 보고 AI가 짧은 편지를 써 줍니다."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

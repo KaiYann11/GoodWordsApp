@@ -66,7 +66,8 @@ fun MoodMapScreen(
     aiEnabled: Boolean,
     onAsk: suspend (MoodMapReport) -> Result<String>,
     onOpenDay: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    today: LocalDate = LocalDate.now()
 ) {
     var pickKey by rememberSaveable { mutableStateOf(MoodMapPick.Moment.key) }
     val pick = MoodMapPick.of(pickKey)
@@ -91,6 +92,18 @@ fun MoodMapScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        // 기분 달력 — 화면 맨 위(사용자가 고름, 2026-12-10). 아래 칩에서 고른 것의 날을 테두리로 짚습니다.
+        if (!days.isEmpty) {
+            item(key = "calendar") {
+                MoodCalendar(
+                    moods = days.calendar,
+                    momentDays = days.momentDays,
+                    highlighted = remember(days, pickKey) { days.daysOf(pick) },
+                    today = today,
+                    onOpenDay = onOpenDay
+                )
+            }
         }
         item(key = "chips") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
