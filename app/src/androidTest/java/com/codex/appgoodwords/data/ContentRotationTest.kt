@@ -273,6 +273,62 @@ class ContentRotationTest {
         assertEquals(QuoteRotation.OFF, database.contentItemDao().getById(id)!!.rotation)
     }
 
+    /** 위젯·알림이 주기적으로 고르는 글귀는 오늘 읽음 기록이 없는 것부터(사용자가 정함, 2026-12-09). */
+    @Test
+    fun quotesReadTodayWaitWhileUnreadOnesRemain() = runBlocking {
+        val readA = insertItem("오늘 읽음 1")
+        val readB = insertItem("오늘 읽음 2")
+        val unread = insertItem("오늘 안 읽음", lastSurfacedAt = 9_000_000_000_000L)
+        assertTrue(repository.markContentConfirmed(readA, ExposureTrigger.MANUAL_REFRESH))
+        assertTrue(repository.markContentConfirmed(readB, ExposureTrigger.MANUAL_REFRESH))
+
+        // 안 읽은 것은 방금 보인 것처럼 가장 늦은 차례지만, 오늘 읽은 둘보다 먼저 옵니다.
+        repeat(6) {
+            assertEquals(unread, repository.getRandomContent(category = "")?.id)
+            assertEquals(unread, repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.WIDGET_REFRESH)?.id)
+        }
+    }
+
+    @Test
+    fun whenEverythingIsReadTodayTheWidgetStillMovesOn() = runBlocking {
+        val first = insertItem("첫째")
+        val second = insertItem("둘째")
+        assertTrue(repository.markContentConfirmed(first, ExposureTrigger.MANUAL_REFRESH))
+        assertTrue(repository.markContentConfirmed(second, ExposureTrigger.MANUAL_REFRESH))
+
+        assertEquals(second, repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.WIDGET_REFRESH, excludedId = first)?.id)
+        assertEquals(first, repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.WIDGET_REFRESH, excludedId = second)?.id)
+    }
+
+    @Test
+    fun theOnlyUnreadQuoteOnScreenGivesWayToAnotherOnNext() = runBlocking {
+        val onScreen = insertItem("지금 보이는 것, 안 읽음")
+        val read = insertItem("오늘 읽음")
+        assertTrue(repository.markContentConfirmed(read, ExposureTrigger.MANUAL_REFRESH))
+
+        // "다음 글귀"는 같은 글귀를 다시 보여 주지 않는다는 약속이 먼저입니다.
+        assertEquals(read, repository.pickFeaturedContent(category = "", trigger = ExposureTrigger.MANUAL_REFRESH, excludedId = onScreen)?.id)
+    }
+
+    @Test
+    fun yesterdaysReadsDoNotHoldAQuoteBack() = runBlocking {
+        val readYesterday = insertItem("어제 읽음")
+        val readToday = insertItem("오늘 읽음", lastSurfacedAt = 1_000L)
+        database.exposureEventDao().insert(
+            ExposureEventEntity(
+                contentItemId = readYesterday,
+                contentTitle = "어제 읽음",
+                contentType = ContentType.QUOTE,
+                eventType = ExposureEventType.CONFIRMED,
+                trigger = ExposureTrigger.MANUAL_REFRESH,
+                occurredAt = repository.todayRangeMillis().first - 60_000L
+            )
+        )
+        assertTrue(repository.markContentConfirmed(readToday, ExposureTrigger.MANUAL_REFRESH))
+
+        assertEquals(readYesterday, repository.getRandomContent(category = "")?.id)
+    }
+
     private suspend fun pick(poolSize: Int): ContentItemEntity? =
         database.contentItemDao().pickLeastRecentlySurfaced(category = "", poolSize = poolSize)
 
