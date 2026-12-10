@@ -303,8 +303,8 @@ async function waitForServer(url, timeoutMs = 15_000) {
   throw new Error("서버가 시간 안에 시작되지 않았습니다.");
 }
 
-function api(path, { method = "GET", body, key = apiKey } = {}) {
-  const headers = {};
+function api(path, { method = "GET", body, key = apiKey, headers: extra = {} } = {}) {
+  const headers = { ...extra };
   if (key) headers["X-API-Key"] = key;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${baseUrl}${path}`, {
@@ -1740,6 +1740,34 @@ describe("첨부 파일", () => {
     // 형식을 브라우저가 다시 추측하면 막아 둔 보람이 없다.
     assert.equal(fetched.headers.get("x-content-type-options"), "nosniff");
     assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), onePixelPng);
+  });
+
+  it("올린 영상을 조각으로도 받는다(앱이 서버 영상을 틀며 앞뒤로 넘길 때)", async () => {
+    // mp4 머리처럼 보이는 바이트. 서버는 내용을 보지 않고 형식만 지키므로 진짜 영상일 필요는 없다.
+    const video = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), Buffer.alloc(64, 7)]);
+    const created = await (await upload(video, "video/mp4")).json();
+    assert.match(created.id, /\.mp4$/);
+
+    const whole = await api(`/api/attachments/${created.id}`);
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get("accept-ranges"), "bytes");
+    assert.equal(whole.headers.get("content-type"), "video/mp4");
+    assert.equal(whole.headers.get("x-content-type-options"), "nosniff");
+    assert.match(whole.headers.get("cache-control"), /immutable/);
+    assert.deepEqual(Buffer.from(await whole.arrayBuffer()), video);
+
+    const part = await api(`/api/attachments/${created.id}`, { headers: { Range: "bytes=4-11" } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get("content-range"), `bytes 4-11/${video.length}`);
+    assert.equal(part.headers.get("content-type"), "video/mp4");
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), video.subarray(4, 12));
+
+    const beyond = await api(`/api/attachments/${created.id}`, { headers: { Range: `bytes=${video.length}-` } });
+    assert.equal(beyond.status, 416);
+
+    // 키 없이는 조각도 못 꺼낸다.
+    const noKey = await api(`/api/attachments/${created.id}`, { key: "", headers: { Range: "bytes=0-3" } });
+    assert.equal(noKey.status, 401);
   });
 
   it("같은 파일을 다시 올려도 한 벌만 쌓인다", async () => {

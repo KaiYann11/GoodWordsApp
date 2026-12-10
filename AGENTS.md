@@ -119,6 +119,9 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 **지금 판까지 잇는 마이그레이션 시험**(`Migration22To23Test`부터)도 판을 올릴 때마다 고칩니다 — 새 `Migration`을 사슬에 더하고 판
 숫자를 맞춥니다. 이 시험들은 지금 모양으로 만든 DB를 옛 모양으로 되돌려 쓰므로 **새로 생긴 칸도 지워 둡니다** — `ADD COLUMN`은
 같은 칸이 있으면 실패합니다(`CREATE TABLE IF NOT EXISTS`는 괜찮습니다).
+`Migration17To18Test`~`Migration21To22Test`는 사슬과 지울 칸을 **`MigrationChain`**(androidTest) 한 곳에서 받습니다(1.37.1) —
+새 판을 내면 거기 `all`에 마이그레이션을, `addedColumns`에 `ADD COLUMN`한 칸을, `LATEST`를 올립니다. 22→23부터의 시험은 아직
+저마다 사슬과 지울 칸을 적어 두므로 그것도 함께 고칩니다.
 
 ## 한 곳에서만 정하는 것
 

@@ -16,19 +16,14 @@ class Migration19To20Test {
         val before = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
         try {
             before.contentItemDao().insert(inbox)
-            // Room이 만든 표에는 22의 칸이 이미 있습니다. 옛 모양으로 되돌려야 ALTER가 실제로 걸립니다.
-            before.openHelper.writableDatabase.execSQL("ALTER TABLE books DROP COLUMN review")
-            before.openHelper.writableDatabase.version = 19
+            // Room이 지은 표는 지금 모양입니다. 19의 모양으로 되돌려야 그 뒤의 ALTER가 실제로 걸립니다.
+            MigrationChain.rollBackTo(before.openHelper.writableDatabase, 19)
         } finally { before.close() }
 
         val after = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(
-                AppDatabase.MIGRATION_19_20,
-                AppDatabase.MIGRATION_20_21,
-                AppDatabase.MIGRATION_21_22
-            ).build()
+            .addMigrations(*MigrationChain.from(19)).build()
         try {
-            assertEquals(22, after.openHelper.writableDatabase.version)
+            assertEquals(MigrationChain.LATEST, after.openHelper.writableDatabase.version)
             assertEquals(inbox, after.contentItemDao().getById(inbox.id))
             val concept = inbox.copy(type = ContentType.CONCEPT, updatedAt = inbox.updatedAt + 1)
             after.contentItemDao().insert(concept)

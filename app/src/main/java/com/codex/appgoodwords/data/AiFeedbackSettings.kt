@@ -214,9 +214,13 @@ data class AiFeedbackSettings(
         return last.plusDays(period.days.toLong()) <= today
     }
 
-    /** 열쇠는 그대로 두고 공급자만 바꿉니다. 모델은 그 공급자의 기본으로 돌아갑니다 — 앞서 고른 것은 다른 곳의 이름입니다. */
+    /**
+     * 열쇠는 그대로 두고 공급자만 바꿉니다. 다른 공급자로 옮기면 모델은 그 공급자의 기본으로 돌아갑니다 — 앞서 고른 것은
+     * 다른 곳의 이름입니다. **이미 고른 공급자를 다시 고르면 고른 모델을 그대로 둡니다**(2026-12-10, 칩을 한 번 더 눌렀다고
+     * *Sonnet 최신*이 *CLI 기본*으로 풀리던 것).
+     */
     fun withProvider(provider: AiProvider): AiFeedbackSettings =
-        copy(provider = provider.name, model = "")
+        if (provider == activeProvider) copy(provider = provider.name) else copy(provider = provider.name, model = "")
 
     /** 지금 고른 공급자의 열쇠 자리에만 넣습니다. 서버가 대신 묻는 공급자에는 넣을 자리가 없어 그대로 둡니다. */
     fun withKey(key: String): AiFeedbackSettings = when (activeProvider) {
