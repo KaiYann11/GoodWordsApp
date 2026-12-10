@@ -127,7 +127,7 @@ private fun AiTalkActionEditor(action: AiTalkAction, snapshot: AppDataSnapshot?,
             }
             if (draft.kind == AiTalkKind.ADD) {
                 OutlinedTextField(draft.proposal.title, { draft = draft.copy(proposal = draft.proposal.copy(title = it)) }, label = { Text("제목") })
-                OutlinedTextField(draft.proposal.body, { draft = draft.copy(proposal = draft.proposal.copy(body = it.take(3000))) }, label = { Text("글") }, minLines = 3)
+                OutlinedTextField(draft.proposal.body, { draft = draft.copy(proposal = draft.proposal.copy(body = it.take(3000))) }, label = { Text("글") }, minLines = 3, modifier = Modifier.longTextBox())
                 OutlinedTextField(draft.proposal.dueDate, { draft = draft.copy(proposal = draft.proposal.copy(dueDate = it)) }, label = { Text("할 일 날짜 YYYY-MM-DD") })
                 if (draft.proposal.kind == AiSortKind.BOOK_QUOTE) OutlinedTextField(draft.proposal.page.toString(), {
                     draft = draft.copy(proposal = draft.proposal.copy(page = it.toIntOrNull() ?: 0))

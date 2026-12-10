@@ -707,6 +707,7 @@ private fun QuoteDialog(
                     minLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .longTextBox()
                         .testTag(bookQuoteBodyTag)
                 )
                 OutlinedTextField(

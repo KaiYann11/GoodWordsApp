@@ -156,7 +156,8 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 | 기분 지도(그런 날 — 행복한 순간을 남긴 날, 또는 그 기분이 **한 번이라도** 있었던 날 `DayMood.feltByDate` · 평소 — 기분이나 순간을 남긴 모든 날 · 한 것만 셈 · 3일 미만이면 견주지 않음 · 차이 10%p · 좋아하는 것은 순간에서만, 일기 글은 훑지 않음 — 사용자가 고름, 2026-12-09) | 앱 `MoodMap`(`days`·`report`·`counts`) · 웹 `moodMapDays`·`moodMapReport`(같은 수를 말해야 합니다 — `MoodMapTest`와 web.test.mjs "기분 지도"가 같은 예를 씁니다) · AI에게 묻기 `MoodMapPrompt`(지도에 보이는 이름·숫자만, 날짜 없음) · 스위치 `AiFeedbackSettings.moodMapAi`(기본 꺼짐) |
 | 기분 달력 칸의 기분(그날 **가장 많이 찍은** 기분, 같으면 늦은 것, 찍은 것이 없으면 일기 — 사용자가 고름, 2026-12-10) | `DayMood.mostFeltByDate` → `MoodMapDays.calendar` · 화면 `MoodCalendar`. 그날의 기분 하나(`DayMood.byDate`, 마지막 것)와 다른 규칙이라 그래프·점수에는 쓰지 않습니다 |
 | 올해 돌아보기(한 해 숫자 · 1월에는 지난해 · 12월·1월에만 홈 카드 — 2026-12-10) | 앱 `YearReview`(`of`·`years`·`defaultYear`·`isSeason`) · 화면 `YearReviewScreen` · 한 해 편지 `YearReviewPrompt`(숫자와 이름만) · 스위치 `AiFeedbackSettings.yearReviewAi`(기본 꺼짐). 연속 날수는 `DayStreak.best`, 걸은 날은 `Walking.walkedDays`, 좋아하는 것은 `MoodMapDays.likesByDay`를 그대로 씁니다. 웹에는 없습니다 |
-| 기분 위젯(1.37.0) | `widget/MoodWidget.kt` — 찍기는 `AppRepository.saveMoodLog` 한 길(홈 카드와 같음). 앱에서 찍거나 지우면 `MainViewModel.refreshMoodWidget`이 위젯을 다시 그립니다. 다른 곳(AI에게 말하기)에서 찍은 것은 위젯의 30분 갱신까지 늦을 수 있습니다 |
+| 기분 위젯(1.37.0) | `widget/MoodWidget.kt` — 찍기는 `AppRepository.saveMoodLog` 한 길(홈 카드와 같음) |
+| 위젯 다시 그리기(1.37.2) | `widget/WidgetRefresher.kt` — `AppGoodWordsApplication`이 띄워 기분(`mood_logs`)·루틴(`routines`·오늘 `routine_checks`) 표를 지켜보다 바뀌면 그 위젯을 `updateAll`합니다. 앱·AI에게 말하기·알림·동기화 어느 길로 바뀌어도 한자리에서 잡으니, 기록을 바꾸는 곳에서 위젯을 따로 부르지 않습니다. 글귀 위젯은 여기 없습니다(지금의 글귀를 바꾸는 곳이 직접 부름). 앱 프로세스가 없을 때는 위젯의 30분 갱신뿐입니다 |
 | 행복한 순간의 날짜·이름 · 좋아하는 것의 갈래 차례·있었던 순간 수 | 앱 `Happy`(`momentTime`·`titleOf`·`groupLikes`·`momentCounts`) · 웹 `likeGroups`. 순간 화면의 "같은 날"은 그날 요약과 같은 `DayScoreCalculator.digest`입니다 |
 
 ## 함께 고쳐야 하는 것
@@ -279,8 +280,13 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 - **위치는 AI에 가지 않습니다**(사용자가 정함, 2026-11-07). AI가 보는 하루(`DayDigest`)에는 길을 뺀 `WalkSummary`만 담기고, AI에
   가는 걷기는 `Walking.factLine`의 숫자뿐입니다(`WalkPromptTest`가 길·좌표가 섞이지 않는지 봅니다).
 - **자판이 올라와도 창은 줄지 않습니다**(가장자리까지 그리는 창 — Android 15 에뮬레이터에서 확인, `adjustResize`는 자판 높이만
-  알려 줍니다). 맨 아래에 붙은 입력 칸은 `consumeWindowInsets(innerPadding).imePadding()`으로 비킵니다(대화 화면) —
-  `consumeWindowInsets` 없이 붙이면 아래 시스템 막대 몫이 겹쳐 입력 칸과 자판 사이에 빈 줄이 생깁니다. 긴 글 화면의 버튼은 글 위에 둡니다.
+  알려 줍니다). **1.37.2부터 모든 화면을 감싼 상자**(`AppGoodWordsApp`의 Scaffold 안 `Box`)가
+  `consumeWindowInsets(innerPadding).imePadding()`으로 한 번에 비킵니다 — 새 화면은 따로 달 것이 없습니다. `consumeWindowInsets` 없이
+  붙이면 아래 시스템 막대 몫이 겹쳐 입력 칸과 자판 사이에 빈 줄이 생깁니다. 화면 안의 `imePadding`(독후감·마무리)은 자판 몫이 이미
+  쓰여 0이 됩니다. 대화상자(`AlertDialog`)는 제 창이라 이 상자 밖입니다(시스템이 자판 위로 올려 줍니다). 긴 글 화면의 버튼은 글 위에 둡니다.
+- **여러 줄 글 칸에는 `Modifier.longTextBox()`**(키 240dp에서 멈춤, `LongTextBox.kt`)를 답니다. 칸이 끝없이 자라면 바깥 스크롤(목록·
+  대화상자)은 쓰는 줄을 따라가지 않아, 스무 줄쯤부터 쓰는 줄이 자판 밑·창 아래로 사라졌습니다(1.37.1까지, 담기 화면과 일기 쓰기 창에서
+  확인). 키를 멈추면 칸 안에서 스크롤되고, 칸 안 스크롤은 커서를 따라갑니다. 화면을 채우는 칸(독후감 `weight(1f)`)은 이미 그렇습니다.
   화면 높이를 채우는 글 칸(`weight(1f)`, 독후감)도 같습니다 — 1.33.0까지 독후감 화면은 "창이 준다"고 보고 비키지 않아 글 칸
   아래쪽이 자판에 깔렸습니다(1.33.1에서 고침). 글 칸을 새로 만들면 자판을 띄워 칸 아래 끝이 자판 위에 있는지 눈으로 봅니다.
 

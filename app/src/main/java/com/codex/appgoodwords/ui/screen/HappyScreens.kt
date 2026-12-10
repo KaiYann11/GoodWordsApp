@@ -867,7 +867,7 @@ private fun HappyMomentEditorDialog(
                     placeholder = { Text("예: 퇴근길 노을이 너무 예뻤다") },
                     minLines = 3,
                     enabled = !saving,
-                    modifier = Modifier.fillMaxWidth().testTag(momentTextFieldTag)
+                    modifier = Modifier.fillMaxWidth().longTextBox().testTag(momentTextFieldTag)
                 )
                 Text("날짜", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

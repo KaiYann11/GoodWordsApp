@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -52,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -121,6 +124,7 @@ fun DiaryScreen(
     var pendingDelete by remember { mutableStateOf<DiaryEntity?>(null) }
     /** 크게 보고 있는 사진. null이면 닫힌 상태입니다. */
     var viewing by remember { mutableStateOf<ViewedAttachments?>(null) }
+    var playing by remember { mutableStateOf<String?>(null) }
     /**
      * 펼쳐 둔 일기.
      *
@@ -284,7 +288,8 @@ fun DiaryScreen(
                                 apiKey = apiKey,
                                 onOpenImage = { index ->
                                     viewing = ViewedAttachments(diary.imageUris, index)
-                                }
+                                },
+                                onOpenVideo = { index -> playing = diary.videoUris.getOrNull(index) }
                             )
                         }
                         // 고치기와 지우기는 펼쳤을 때만 둡니다. 접힌 목록에 버튼이 줄지어 있으면
@@ -309,6 +314,16 @@ fun DiaryScreen(
             onDismiss = { viewing = null },
             serverUrl = serverUrl,
             apiKey = apiKey
+        )
+    }
+
+    // 잠긴 일기의 영상은 사진처럼 풀기 전에는 열지 않습니다.
+    playing?.takeIf { !needsUnlock }?.let { uri ->
+        VideoViewerDialog(
+            uri = uri,
+            serverUrl = serverUrl,
+            apiKey = apiKey,
+            onDismiss = { playing = null }
         )
     }
 
@@ -360,6 +375,11 @@ internal fun AttachmentThumbnails(
      * 두 목록으로 가릅니다. 확장자로 짐작하면 서버 주소(`appgoodwords://...`)에서 틀립니다.
      */
     onOpenImage: (Int) -> Unit = {},
+    /**
+     * 영상을 눌렀을 때(1.37.2). 몇 번째 영상인지([videoUris] 안에서)를 넘깁니다. 넘기지 않은 곳에서는 영상 칸을 눌러도 아무 일이
+     * 없습니다. 영상은 작은 그림을 만들지 않고 ▶ 칸으로 보여 줍니다 — 그림을 뽑으려면 영상을 통째로 받아야 합니다.
+     */
+    onOpenVideo: ((Int) -> Unit)? = null,
     /** 한 장의 크기. 목록 줄(할 일)은 작게 둡니다. */
     size: Dp = 96.dp
 ) {
@@ -370,10 +390,17 @@ internal fun AttachmentThumbnails(
 
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(uris) { index, uri ->
+            val isImage = index < imageUris.size
             val model = remember(uri, serverUrl, apiKey) {
                 attachmentImageRequest(context, uri, serverUrl, apiKey)
             }
-            if (model == null) {
+            if (!isImage) {
+                VideoThumbnail(
+                    uri = uri,
+                    size = size,
+                    onClick = onOpenVideo?.let { open -> { open(index - imageUris.size) } }
+                )
+            } else if (model == null) {
                 // 서버 주소를 안 넣은 채 다른 기기에서 붙인 첨부를 받으면 여기로 옵니다.
                 Box(
                     modifier = Modifier
@@ -390,30 +417,53 @@ internal fun AttachmentThumbnails(
                 }
             } else {
                 // 미리보기는 잘라서 보여 주므로 눌러서 전체를 볼 수 있어야 합니다.
-                val isImage = index < imageUris.size
                 AsyncImage(
                     model = model,
                     imageLoader = imageLoader,
-                    contentDescription = if (isImage) "붙여 둔 사진, 눌러서 크게 보기" else "붙여 둔 영상",
+                    contentDescription = "붙여 둔 사진, 눌러서 크게 보기",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(size)
                         .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .then(
-                            if (isImage) {
-                                Modifier
-                                    .clickable { onOpenImage(index) }
-                                    .testTag(attachmentThumbnailTag(uri))
-                            } else {
-                                Modifier
-                            }
-                        )
+                        .clickable { onOpenImage(index) }
+                        .testTag(attachmentThumbnailTag(uri))
                 )
             }
         }
     }
 }
+
+/** 영상 한 칸. 누를 곳이 있으면 ▶를 띄우고 누르면 [onClick]입니다. */
+@Composable
+private fun VideoThumbnail(uri: String, size: Dp, onClick: (() -> Unit)?) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { contentDescription = if (onClick != null) "붙여 둔 영상, 눌러서 틀기" else "붙여 둔 영상" }
+            .testTag(attachmentVideoThumbnailTag(uri)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Outlined.PlayCircle,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "영상",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+internal fun attachmentVideoThumbnailTag(uri: String) = "attachment_video_thumbnail_$uri"
 
 private fun attachmentSummary(diary: DiaryEntity): String = buildList {
     if (diary.imageUris.isNotEmpty()) add("사진 ${diary.imageUris.size}")
@@ -495,6 +545,7 @@ private fun DiaryEditDialog(
                             minLines = 2,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .longTextBox()
                                 .testTag(diaryAnswerTag(index))
                         )
                     }
@@ -550,6 +601,7 @@ private fun DiaryEditDialog(
                     minLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .longTextBox()
                         .testTag(diaryBodyTag)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

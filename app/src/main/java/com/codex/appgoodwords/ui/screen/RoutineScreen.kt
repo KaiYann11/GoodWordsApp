@@ -1516,7 +1516,7 @@ private fun RoutineMemoDialog(
                     OutlinedTextField(
                         value = memoText,
                         onValueChange = { memoText = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().longTextBox(),
                         label = { Text("메모 기록") },
                         minLines = 3
                     )
@@ -1974,6 +1974,7 @@ private fun RoutineMergeDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .longTextBox()
                         .testTag(routineMergeNoteTag),
                     label = { Text("합친 메모") },
                     minLines = 3
