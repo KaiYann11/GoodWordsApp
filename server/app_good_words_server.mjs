@@ -386,7 +386,7 @@ async function route(request, response) {
     return;
   }
   if (parts[0] === "api" && parts[1] === "attachments" && parts[2]) {
-    await sendAttachment(method, parts[2], response);
+    await sendAttachment(request, method, parts[2], response);
     return;
   }
 
@@ -1586,7 +1586,7 @@ function referencedAttachmentIds(db) {
   return ids;
 }
 
-async function sendAttachment(method, id, response) {
+async function sendAttachment(request, method, id, response) {
   if (method !== "GET" && method !== "HEAD") {
     sendJson(response, 405, { error: "지원하지 않는 메서드입니다." });
     return;
@@ -1603,20 +1603,18 @@ async function sendAttachment(method, id, response) {
     return;
   }
 
-  response.writeHead(200, {
-    "Content-Type": attachmentMimes.get(extname(id).slice(1)) || "application/octet-stream",
-    "Content-Length": fileStat.size,
-    // 내용이 바뀌지 않는 주소라 오래 캐시해도 됩니다.
-    "Cache-Control": "public, max-age=31536000, immutable",
-    // 서버가 정한 형식으로만 열리게 합니다. 브라우저가 다시 추측하면 막은 보람이 없습니다.
-    "X-Content-Type-Options": "nosniff",
-    "Access-Control-Allow-Origin": "*",
+  // 이어 받기(`Range`)를 받습니다(2026-12-10). 앱의 상세 화면이 영상을 서버에서 바로 틀면서 앞뒤로 넘길 때 조각을 달라고
+  // 합니다. 조각을 못 주면 넘길 때마다 처음부터 받아야 합니다.
+  sendFile(request, response, filePath, fileStat, {
+    contentType: attachmentMimes.get(extname(id).slice(1)) || "application/octet-stream",
+    headers: {
+      // 내용이 바뀌지 않는 주소라 오래 캐시해도 됩니다.
+      "Cache-Control": "public, max-age=31536000, immutable",
+      // 서버가 정한 형식으로만 열리게 합니다. 브라우저가 다시 추측하면 막은 보람이 없습니다.
+      "X-Content-Type-Options": "nosniff",
+      "Access-Control-Allow-Origin": "*",
+    },
   });
-  if (method === "HEAD") {
-    response.end();
-    return;
-  }
-  createReadStream(filePath).pipe(response);
 }
 
 async function loadDb() {
@@ -3702,16 +3700,21 @@ async function serveStatic(request, response, pathname) {
  * `Range`와 처음 받은 ETag(`If-Match`)로 이어 받는데, 둘이 없으면 이어 받지 못하고 실패로 끝나 처음부터 다시 받아야
  * 합니다. 크기가 없으면 알림의 진행 막대도 비어 있습니다. ETag는 크기와 고친 시각으로 짓습니다 — 게시는 새 이름으로
  * 올리므로 같은 이름의 파일이 바뀌는 일이 거의 없고, 바뀌었으면 412로 이어 받기를 막아 두 파일이 섞이지 않게 합니다.
+ *
+ * 첨부(`/api/attachments/…`)도 이 길로 내줍니다 — 형식은 확장자 표가 아니라 첨부의 것(`options.contentType`)이고,
+ * 캐시·nosniff 같은 머리를 `options.headers`로 더합니다. HEAD에는 몸을 보내지 않습니다.
  */
-function sendFile(request, response, filePath, fileStat) {
+function sendFile(request, response, filePath, fileStat, options = {}) {
   const size = fileStat.size;
   const etag = `"${size.toString(16)}-${Math.floor(fileStat.mtimeMs).toString(16)}"`;
   const headers = {
-    "Content-Type": contentType(filePath),
+    ...(options.headers || {}),
+    "Content-Type": options.contentType || contentType(filePath),
     "Accept-Ranges": "bytes",
     ETag: etag,
     "Last-Modified": fileStat.mtime.toUTCString(),
   };
+  const headOnly = request.method === "HEAD";
   const ifMatch = request.headers["if-match"];
   if (ifMatch && ifMatch.trim() !== "*" && !ifMatch.split(",").map((value) => value.trim()).includes(etag)) {
     response.writeHead(412, headers);
@@ -3732,11 +3735,13 @@ function sendFile(request, response, filePath, fileStat) {
       "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
       "Content-Length": range.end - range.start + 1,
     });
-    createReadStream(filePath, { start: range.start, end: range.end }).pipe(response);
+    if (headOnly) response.end();
+    else createReadStream(filePath, { start: range.start, end: range.end }).pipe(response);
     return;
   }
   response.writeHead(200, { ...headers, "Content-Length": size });
-  createReadStream(filePath).pipe(response);
+  if (headOnly) response.end();
+  else createReadStream(filePath).pipe(response);
 }
 
 /**

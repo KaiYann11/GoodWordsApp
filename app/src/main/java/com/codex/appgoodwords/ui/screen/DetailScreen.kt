@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -274,7 +275,7 @@ fun DetailScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         item.videoUris.forEach { videoUri ->
-                            MediaVideo(uriString = videoUri)
+                            MediaVideo(uriString = videoUri, serverUrl = serverUrl, apiKey = apiKey)
                         }
                     }
                 }
@@ -573,6 +574,8 @@ internal const val detailMemoBodyTag = "detail_memo_body"
 
 /** 화면이 LazyColumn이라, 시험이 아직 안 그려진 자리로 굴러가려면 목록을 집어야 합니다. */
 internal const val detailListTag = "detail_list"
+internal const val detailVideoTag = "detail_video"
+internal const val detailVideoNoticeTag = "detail_video_notice"
 
 @Composable
 private fun ContentMemoRow(
@@ -769,27 +772,51 @@ private fun RemoteOrLocalImage(
     )
 }
 
+/**
+ * 붙여 둔 영상 하나. 서버에 올라간 영상은 [attachmentVideoSource]가 서버 주소와 접속 키로 바꿔 줍니다(2026-12-10 전에는
+ * `appgoodwords://` 주소를 그대로 넘겨 재생되지 않았습니다).
+ *
+ * 주소는 처음 지을 때 한 번만 겁니다. 예전처럼 `update`에서 다시 걸면 화면이 다시 그려질 때마다 영상이 처음으로 돌아갑니다.
+ * 열지 못하면 시스템의 "재생할 수 없음" 창 대신 칸 안에 한 줄로 알립니다.
+ */
 @Composable
-private fun MediaVideo(uriString: String) {
-    val uri = remember(uriString) { Uri.parse(uriString) }
-    AndroidView(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(240.dp),
-        factory = { context ->
-            VideoView(context).apply {
-                val controller = MediaController(context)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setVideoURI(uri)
-                setOnPreparedListener { mediaPlayer ->
-                    mediaPlayer.isLooping = false
+private fun MediaVideo(uriString: String, serverUrl: String, apiKey: String) {
+    val source = remember(uriString, serverUrl, apiKey) { attachmentVideoSource(uriString, serverUrl, apiKey) }
+    var failed by remember(source) { mutableStateOf(false) }
+    when {
+        source == null -> VideoNotice("서버 주소가 없어 서버에 올라간 영상을 열 수 없습니다. 설정에서 서버 주소를 넣어 주세요.")
+        failed -> VideoNotice("영상을 열지 못했습니다. 서버에 이어져 있는지 확인해 주세요.")
+        else -> key(source) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .testTag(detailVideoTag),
+                factory = { context ->
+                    VideoView(context).apply {
+                        val controller = MediaController(context)
+                        controller.setAnchorView(this)
+                        setMediaController(controller)
+                        setOnPreparedListener { mediaPlayer -> mediaPlayer.isLooping = false }
+                        setOnErrorListener { _, _, _ ->
+                            failed = true
+                            true
+                        }
+                        setVideoURI(Uri.parse(source.uri), source.headers)
+                    }
                 }
-            }
-        },
-        update = { videoView ->
-            videoView.setVideoURI(uri)
+            )
         }
+    }
+}
+
+@Composable
+private fun VideoNotice(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(detailVideoNoticeTag)
     )
 }
 

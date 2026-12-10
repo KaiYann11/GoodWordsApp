@@ -13,6 +13,18 @@ import org.junit.Test
  */
 class AiFeedbackSettingsTest {
     @Test
+    fun choosingTheSameProviderAgainKeepsThePickedModel() {
+        // 칩을 한 번 더 눌렀다고 고른 *Sonnet 최신*이 *CLI 기본*으로 풀리면 안 됩니다(2026-12-10 고침).
+        val picked = AiFeedbackSettings().withProvider(AiProvider.CLAUDE_CLI).copy(model = "sonnet")
+
+        assertEquals("sonnet", picked.withProvider(AiProvider.CLAUDE_CLI).model)
+        assertEquals(AiProvider.CLAUDE_CLI, picked.withProvider(AiProvider.CLAUDE_CLI).activeProvider)
+        // 다른 곳으로 옮기면 그 이름은 그곳에 없으니 기본으로 돌아갑니다.
+        assertEquals("", picked.withProvider(AiProvider.CODEX_CLI).model)
+        assertEquals("", picked.withProvider(AiProvider.CODEX_CLI).withProvider(AiProvider.CLAUDE_CLI).model)
+    }
+
+    @Test
     fun switchingProvidersKeepsBothKeys() {
         // 바꿔 보다가 앞서 넣어 둔 열쇠가 지워지면, 되돌리려고 열쇠를 다시 받아 와야 합니다.
         val settings = AiFeedbackSettings()

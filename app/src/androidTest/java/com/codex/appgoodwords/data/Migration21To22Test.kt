@@ -30,19 +30,17 @@ class Migration21To22Test {
             before.bookDao().insert(book)
             before.contentItemDao().insert(quote)
             before.bookReadingLogDao().insert(log)
-            // Room이 만든 표에는 이미 새 칸이 있습니다. 21의 모양으로 되돌려 놓아야
-            // ALTER가 실제로 걸리는 길을 시험하게 됩니다(그러지 않으면 "칸이 이미 있다"로 끝납니다).
-            before.openHelper.writableDatabase.execSQL("ALTER TABLE books DROP COLUMN review")
-            before.openHelper.writableDatabase.version = 21
+            // Room이 지은 표는 지금 모양입니다. 21의 모양으로 되돌려야 그 뒤의 ALTER가 실제로 걸립니다.
+            MigrationChain.rollBackTo(before.openHelper.writableDatabase, 21)
         } finally {
             before.close()
         }
 
         val after = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_21_22)
+            .addMigrations(*MigrationChain.from(21))
             .build()
         try {
-            assertEquals(22, after.openHelper.writableDatabase.version)
+            assertEquals(MigrationChain.LATEST, after.openHelper.writableDatabase.version)
             // 쓰던 기록이 그대로 있어야 합니다. 비었으면 통째로 지워진 것입니다.
             assertEquals(book, after.bookDao().getById(book.id))
             assertEquals(quote, after.contentItemDao().getById(quote.id))
