@@ -226,7 +226,7 @@ private fun RuleEditorDialog(
                     placeholder = { Text(labels.memoPlaceholder) },
                     minLines = 3,
                     enabled = !saving,
-                    modifier = Modifier.fillMaxWidth().testTag("${labels.tagPrefix}_memo")
+                    modifier = Modifier.fillMaxWidth().longTextBox().testTag("${labels.tagPrefix}_memo")
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

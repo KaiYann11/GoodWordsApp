@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -16,6 +17,7 @@ import com.codex.appgoodwords.data.DiaryMood
 import com.codex.appgoodwords.data.DiaryWeather
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -439,6 +441,19 @@ class DiaryScreenTest {
         assertEquals("", saved?.effectiveMood)
         // 고른 값 자체는 남아 있어야 자유로 되돌렸을 때 다시 보입니다.
         assertEquals(DiaryMood.GOOD.name, saved?.mood)
+    }
+
+    @Test
+    fun aLongDiaryScrollsInsideItsBoxInsteadOfGrowingPastTheKeyboard() {
+        compose.setContent { diaryScreen(diaries = emptyList()) }
+
+        compose.onNodeWithTag(diaryWriteButtonTag).performClick()
+        compose.onNodeWithTag(diaryBodyTag).performScrollTo().performTextInput((1..30).joinToString("\n") { "line$it" })
+
+        // 칸이 끝없이 자라면 바깥 스크롤이 쓰는 줄을 따라가지 않아 자판 밑으로 들어갑니다(2026-12-10). 칸 안에서 스크롤되게 키를 멈춥니다.
+        val bounds = compose.onNodeWithTag(diaryBodyTag).getUnclippedBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        assertTrue("body grew to $height", height <= LongTextMaxHeight)
     }
 
     @androidx.compose.runtime.Composable

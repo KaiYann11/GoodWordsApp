@@ -4,6 +4,7 @@ import android.app.Application
 import com.codex.appgoodwords.data.AppContainer
 import com.codex.appgoodwords.ui.theme.AppThemeState
 import com.codex.appgoodwords.ui.theme.ThemeMode
+import com.codex.appgoodwords.widget.WidgetRefresher
 import com.codex.appgoodwords.work.AppNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,11 @@ class AppGoodWordsApplication : Application() {
         // 앱·위젯·알림에서 체크해도, 동기화·가져오기로 루틴이 바뀌어도 같은 자리에서 잡습니다.
         applicationScope.launch {
             container.routineAlarm.watch(container.database)
+        }
+
+        // 기분·루틴 위젯도 같은 자리에서 잡습니다(2026-12-10). 'AI에게 말하기'·알림·동기화로 바뀐 것이 위젯의 30분 갱신을 기다리지 않게.
+        applicationScope.launch {
+            WidgetRefresher.watch(this@AppGoodWordsApplication, container.database)
         }
     }
 }

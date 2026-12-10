@@ -209,7 +209,7 @@ private fun AiSortEditDialog(p: AiSortProposal, books: List<BookEntity>, categor
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AiSortChoice("종류", kindName, AiSortKind.values().map { it.name to it.label }, { kindName = it }, Modifier.testTag(aiSortKindTag))
             OutlinedTextField(title, { title = it.take(160) }, label = { Text("제목") })
-            OutlinedTextField(body, { body = it.take(3_000) }, label = { Text("내용") }, minLines = 3)
+            OutlinedTextField(body, { body = it.take(3_000) }, label = { Text("내용") }, minLines = 3, modifier = Modifier.longTextBox())
             if (kind == AiSortKind.QUOTE || kind == AiSortKind.BOOK_QUOTE) OutlinedTextField(author, { author = it.take(160) }, label = { Text("저자") })
             if (categoryPool.isNotEmpty()) AiSortChoice("갈래", category,
                 listOf("" to "없음") + categoryPool.map { it to it }, { category = it })

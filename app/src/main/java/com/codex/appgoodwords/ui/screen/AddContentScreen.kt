@@ -173,7 +173,7 @@ fun AddContentScreen(
             OutlinedTextField(
                 value = body,
                 onValueChange = { body = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().longTextBox(),
                 label = { Text(if (isMemo) "본문" else "본문 / 메모") },
                 minLines = if (isMemo) 8 else 4
             )

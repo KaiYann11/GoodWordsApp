@@ -1374,6 +1374,13 @@ fun AppGoodWordsApp(
                         alpha = 0.4f + 0.6f * value
                         translationY = (1f - value) * 16.dp.toPx()
                     }
+                    // 모든 화면이 자판만큼 비킵니다(2026-12-10, 1.37.2). 가장자리까지 그리는 창이라 adjustResize로도 창이 줄지
+                    // 않아(Android 15), 전에는 화면마다 imePadding을 달아야 했고 단 화면은 대화·마무리·독후감뿐이었습니다 —
+                    // 일기·메모처럼 긴 글 칸은 쓰는 줄이 자판 밑으로 들어갔습니다. 아래 바·시스템 막대 몫(innerPadding)은
+                    // 화면들이 이미 비키므로 빼고 셉니다. 겹쳐 세면 자판 위에 빈 줄이 생깁니다. 안쪽 화면의 imePadding은 여기서
+                    // 자판 몫을 다 써서 0이 됩니다.
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
             ) {
                 saveableStateHolder.SaveableStateProvider(navStack.last()) {
                 if (selectedItem != null) {
@@ -2452,13 +2459,8 @@ fun AppGoodWordsApp(
                         )
 
                         AppTab.COACH_TALK -> DailyCoachTalkScreen(
-                            // 가장자리까지 그리는 창이라 자판이 올라와도 창이 줄지 않습니다(Android 15에서 확인, 2026-10-29) —
-                            // 그대로 두면 맨 아래 입력 칸과 보내기가 자판에 깔립니다. 자판만큼 비키되, 아래 시스템 막대 몫은
-                            // Scaffold가 이미 비켰으니 겹쳐 세지 않습니다(겹치면 입력 칸과 자판 사이에 빈 줄이 생깁니다).
-                            modifier = Modifier
-                                .padding(innerPadding)
-                                .consumeWindowInsets(innerPadding)
-                                .imePadding(),
+                            // 자판만큼 비키는 것은 모든 화면을 감싼 상자가 합니다(2026-12-10). 맨 아래 입력 칸과 보내기가 자판 위에 섭니다.
+                            modifier = Modifier.padding(innerPadding),
                             state = dailyCoach,
                             replying = coachReplying,
                             canReply = aiFeedbackSettings.coachEnabled,

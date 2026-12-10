@@ -92,7 +92,6 @@ import com.codex.appgoodwords.data.TodoToggle
 import com.codex.appgoodwords.ui.screen.AppLockState
 import com.codex.appgoodwords.ui.screen.HomeQuote
 import com.codex.appgoodwords.ui.screen.HomeQuoteSwipe
-import com.codex.appgoodwords.widget.MoodWidget
 import com.codex.appgoodwords.widget.QuoteWidget
 import com.codex.appgoodwords.work.AppNotifications
 import com.codex.appgoodwords.work.WalkRecordingService
@@ -810,7 +809,6 @@ class MainViewModel(
         val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         viewModelScope.launch {
             container.repository.saveMoodLog(date, mood, now)
-            refreshMoodWidget()
         }
     }
 
@@ -818,13 +816,7 @@ class MainViewModel(
     fun clearMoodLog(syncId: String) {
         viewModelScope.launch {
             container.repository.clearMoodLog(syncId)
-            refreshMoodWidget()
         }
-    }
-
-    /** 앱에서 찍거나 지운 기분이 기분 위젯(1.37.0)의 "오늘 …" 줄에도 바로 보이게. 위젯을 놓지 않았으면 아무 일도 없습니다. */
-    private suspend fun refreshMoodWidget() {
-        runCatching { MoodWidget().updateAll(container.appContext) }
     }
 
     /** 여기저기 붙여 둔 첨부를 한자리에. 파일을 옮기지 않고 주소만 모읍니다. */

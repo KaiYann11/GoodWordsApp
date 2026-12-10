@@ -981,7 +981,7 @@ private fun GoalEditorDialog(
                     placeholder = { Text(tab.bodyPlaceholder) },
                     minLines = 3,
                     enabled = !saving,
-                    modifier = Modifier.fillMaxWidth().testTag(goalBodyFieldTag)
+                    modifier = Modifier.fillMaxWidth().longTextBox().testTag(goalBodyFieldTag)
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
