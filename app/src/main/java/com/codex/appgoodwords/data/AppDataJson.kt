@@ -33,6 +33,8 @@ data class AppDataSnapshot(
     val goalTimeLogs: List<GoalTimeLogEntity> = emptyList(),
     /** 기록끼리 이은 줄. 방향이 없고 양쪽 기록을 syncId로 가리킵니다. */
     val recordLinks: List<RecordLinkEntity> = emptyList(),
+    /** 공부 노트의 핵심 카드. 상자와 다음 볼 날을 함께 싣습니다. */
+    val studyCards: List<StudyCardEntity> = emptyList(),
     /**
      * 서버가 알려 준 리비전 번호. 다음에 "이 뒤에 바뀐 것만" 달라고 할 때 씁니다.
      * 파일로 주고받을 때는 0입니다.
@@ -57,17 +59,20 @@ data class AppDataSnapshot(
         get() = items.size + events.size + routines.size + routineChecks.size + routineMemos.size +
             contentMemos.size + diaries.size + todos.size + books.size + growthReports.size +
             moodLogs.size + bookReadingLogs.size + stepCounts.size + walks.size + goalTimeLogs.size +
-            recordLinks.size
+            recordLinks.size + studyCards.size
 }
 
 object AppDataJson {
+    // 공부 노트의 핵심 카드(`studyCards`)가 생겼습니다(사용자가 정함, 2026-12-11). 옛 서버는 모르는 묶음을 버리고, 옛 앱은 받은
+    // 카드를 버린 채 통째로 올려 서버의 카드까지 지울 수 있어 형식을 올립니다. Room은 31입니다.
+    // 31은 글귀가 돌아오는 빈도(`rotation`, 2026-12-09)입니다.
     // 할 일에 반복(`repeatRule`)과 다음 회차를 만든 때(`repeatedAt`)가 생겼습니다(사용자가 정함, 2026-11-19). 옛 서버는 할 일의 모르는
     // 칸을 버리고, 옛 앱은 받은 반복을 버린 채 할 일을 고쳐 올려 서버의 것까지 한 번뿐인 할 일로 되돌리므로 형식을 올립니다. 같은 할 일
     // 판정에도 반복이 들어갑니다(같은 날 한 번뿐인 "월세"와 매달 "월세"는 다른 할 일). Room은 29입니다.
     // 29는 루틴의 요일·시각(2026-11-17), 28은 할 일의 사진(2026-11-15), 27은 행복한 순간·좋아하는 것과 기록끼리 이은 줄(2026-11-12),
     // 26은 목표에 들인 시간(2026-11-08), 25는 걸음 수·걷기(2026-11-07), 24는 같은 날 기분을 합쳐 지우는 옛 앱과 가르려고
     // 올렸습니다(2026-10-29).
-    const val schemaVersion: Int = 31
+    const val schemaVersion: Int = 32
 
     fun toJson(snapshot: AppDataSnapshot): JSONObject = JSONObject()
         .put("appName", "오늘의 글귀")
@@ -193,6 +198,13 @@ object AppDataJson {
                 snapshot.recordLinks.forEach { link -> put(link.toJson()) }
             }
         )
+        .put("studyCardCount", snapshot.studyCards.size)
+        .put(
+            "studyCards",
+            JSONArray().apply {
+                snapshot.studyCards.forEach { card -> put(card.toJson()) }
+            }
+        )
 
     fun fromJsonText(jsonText: String): AppDataSnapshot {
         val payload = JSONObject(jsonText)
@@ -218,6 +230,7 @@ object AppDataJson {
             walks = payload.optJSONArray("walks").toWalks(),
             goalTimeLogs = payload.optJSONArray("goalTimeLogs").toGoalTimeLogs(),
             recordLinks = payload.optJSONArray("recordLinks").toRecordLinks(),
+            studyCards = payload.optJSONArray("studyCards").toStudyCards(),
             serverRev = payload.optLong("rev", 0L),
             serverEpoch = payload.optLong("epoch", 0L),
             partial = payload.optBoolean("partial", false)
@@ -470,6 +483,51 @@ object AppDataJson {
                         fromSyncId = fromSyncId,
                         toKind = toKind.name,
                         toSyncId = toSyncId,
+                        createdAt = createdAt
+                    )
+                )
+            }
+        }
+    }
+
+    private fun StudyCardEntity.toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("syncId", syncId)
+        .put("updatedAt", updatedAt)
+        .put("noteSyncId", noteSyncId)
+        .put("question", question)
+        .put("answer", answer)
+        .put("box", box)
+        .put("dueDate", dueDate)
+        .put("reviewCount", reviewCount)
+        .put("lastReviewedAt", lastReviewedAt)
+        .put("createdAt", createdAt)
+
+    private fun JSONArray?.toStudyCards(): List<StudyCardEntity> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (index in 0 until length()) {
+                val card = optJSONObject(index) ?: continue
+                val noteSyncId = card.optString("noteSyncId").trim()
+                val question = card.optString("question").trim().take(StudyCards.QUESTION_LIMIT)
+                // 어느 노트의 것인지 모르거나 물음이 없는 카드는 보여 줄 것이 없습니다(서버 `normalizeStudyCard`와 같게).
+                if (noteSyncId.isBlank() || question.isBlank()) continue
+                val dueDate = card.optString("dueDate").trim()
+                    .takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess }
+                    .orEmpty()
+                val createdAt = card.optLong("createdAt", System.currentTimeMillis())
+                add(
+                    StudyCardEntity(
+                        id = card.optLong("id", 0L),
+                        syncId = SyncIdentity.orNew(card.optString("syncId")),
+                        updatedAt = card.optLong("updatedAt", 0L).takeIf { it > 0L } ?: createdAt,
+                        noteSyncId = noteSyncId,
+                        question = question,
+                        answer = card.optString("answer").take(StudyCards.ANSWER_LIMIT),
+                        box = card.optInt("box", 0).coerceIn(0, StudyCards.MAX_BOX),
+                        dueDate = dueDate,
+                        reviewCount = card.optInt("reviewCount", 0).coerceAtLeast(0),
+                        lastReviewedAt = card.optLong("lastReviewedAt", 0L).coerceAtLeast(0L),
                         createdAt = createdAt
                     )
                 )

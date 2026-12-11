@@ -69,7 +69,7 @@ class LibraryTabsScreenTest {
         showLibrary(requestedTab = LibraryTab.MEMO, memoCount = 2, conceptCount = 0, inboxCount = 3)
 
         compose.onNodeWithText("메모 2").assertIsDisplayed()
-        compose.onNodeWithText("개념 0").assertIsDisplayed()
+        compose.onNodeWithText("공부 0").assertIsDisplayed()
         compose.onNodeWithText("임시저장소 3").assertIsDisplayed()
     }
 

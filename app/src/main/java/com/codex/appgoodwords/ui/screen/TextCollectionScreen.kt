@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,12 +37,23 @@ import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.ConceptExplanation
+import com.codex.appgoodwords.data.StudyCardEntity
+import com.codex.appgoodwords.data.StudyCards
+import java.time.LocalDate
 
 internal const val inboxPasteTag = "inbox_paste"
 internal const val collectionAddTag = "collection_add"
 internal fun inboxClassifyTag(id: Long) = "inbox_classify_$id"
 internal fun askConceptTag(id: Long) = "ask_concept_$id"
 internal fun collectionAttachmentsTag(id: Long) = "collection_attachments_$id"
+internal fun collectionStudyCardsTag(id: Long) = "collection_study_cards_$id"
+
+/** 공부 노트 목록에서 노트마다 적는 한 줄: 카드 몇 장, 그중 오늘 볼 차례 몇 장. 카드가 없으면 null입니다. */
+internal fun studyCardsLine(cards: List<StudyCardEntity>, today: LocalDate): String? {
+    if (cards.isEmpty()) return null
+    val due = cards.count { it.box <= 0 || StudyCards.dueDateOf(it)?.isAfter(today) != true }
+    return if (due > 0) "핵심 카드 ${cards.size}장 · 오늘 볼 차례 ${due}장" else "핵심 카드 ${cards.size}장"
+}
 
 /**
  * 수집한 글과 정리한 메모는 읽음 횟수를 세지 않고 최신순으로 찾습니다.
@@ -57,6 +69,8 @@ fun TextCollectionScreen(
     onOpenItem: (ContentItemEntity) -> Unit,
     modifier: Modifier = Modifier,
     contentMemos: List<ContentMemoEntity> = emptyList(),
+    /** 공부 노트의 핵심 카드. 노트마다 몇 장인지 적고, 찾기에도 씁니다. */
+    studyCards: List<StudyCardEntity> = emptyList(),
     onPaste: (String) -> Unit = {},
     onClassifyItem: (ContentItemEntity) -> Unit = {},
     onAiSort: ((ContentItemEntity) -> Unit)? = null,
@@ -73,13 +87,16 @@ fun TextCollectionScreen(
     val clipboard = LocalClipboardManager.current
     val label = when (collectionType) {
         ContentType.INBOX -> "임시저장소"
-        ContentType.CONCEPT -> "개념"
+        ContentType.CONCEPT -> "공부"
         else -> "메모"
     }
     val memoBodiesByItem = contentMemos.groupBy { it.contentItemId }
+    val cardsByNote = remember(studyCards) { studyCards.groupBy { it.noteSyncId } }
+    val today = remember { LocalDate.now() }
     val filtered = items.filter { item ->
         query.isBlank() || (listOf(item.title, item.body, item.sourceUrl, item.tags.joinToString(" ")) +
-            memoBodiesByItem[item.id].orEmpty().map { it.body })
+            memoBodiesByItem[item.id].orEmpty().map { it.body } +
+            cardsByNote[item.syncId].orEmpty().flatMap { listOf(it.question, it.answer) })
             .any { it.contains(query.trim(), ignoreCase = true) }
     }.sortedByDescending { it.createdAt }
 
@@ -113,7 +130,7 @@ fun TextCollectionScreen(
                 Text(
                     text = when {
                         isInbox -> "먼저 담아 두고, AI에게 뜻을 묻거나 직접 정리하세요."
-                        isConcept -> "직접 적거나 임시저장소에서 옮겨 온 원문과, AI에게 받은 설명을 함께 둡니다."
+                        isConcept -> "공부한 것을 적고 핵심을 물음·답 카드로 뽑아 두면, 볼 날이 된 카드가 홈 '오늘' 칸에 나옵니다."
                         else -> "참고할 정보와 문장을 모아 둔 곳입니다."
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -136,11 +153,11 @@ fun TextCollectionScreen(
                 EmptyCard(
                     title = if (query.isNotBlank()) "검색 결과가 없습니다."
                         else if (isInbox) "정리할 글이 없습니다."
-                        else if (isConcept) "아직 정리한 개념이 없습니다."
+                        else if (isConcept) "아직 공부 노트가 없습니다."
                         else "아직 메모가 없습니다.",
                     body = if (query.isNotBlank()) "다른 검색어로 찾아보세요."
                         else if (isInbox) "다른 앱에서 텍스트를 공유하거나, 복사한 뒤 위의 붙여넣기를 눌러 주세요."
-                        else if (isConcept) "모르는 용어를 직접 적거나, 임시저장소에서 골라 AI에게 물어보세요."
+                        else if (isConcept) "공부한 것이나 모르는 용어를 직접 적어 보세요. 임시저장소에서 골라 AI에게 뜻을 물어도 됩니다."
                         else "직접 쓰거나, 임시저장소에서 글을 골라 메모로 옮겨 보세요."
                 )
             }
@@ -181,6 +198,16 @@ fun TextCollectionScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag(collectionAttachmentsTag(item.id))
                         )
+                    }
+                    if (isConcept) {
+                        studyCardsLine(cardsByNote[item.syncId].orEmpty(), today)?.let { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag(collectionStudyCardsTag(item.id))
+                            )
+                        }
                     }
                     val explanation = if (isConcept) {
                         memoBodiesByItem[item.id]

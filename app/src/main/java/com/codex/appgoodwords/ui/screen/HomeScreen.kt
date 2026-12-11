@@ -82,6 +82,8 @@ import com.codex.appgoodwords.data.RoutineCheckEntity
 import com.codex.appgoodwords.data.RoutineEntity
 import com.codex.appgoodwords.data.RoutineNudge
 import com.codex.appgoodwords.data.StatsSummary
+import com.codex.appgoodwords.data.StudyCardEntity
+import com.codex.appgoodwords.data.StudyCards
 import com.codex.appgoodwords.data.YearReview
 import com.codex.appgoodwords.ui.theme.Indigo
 import java.time.LocalDate
@@ -165,6 +167,12 @@ fun HomeScreen(
     /** 되고 싶은 나와 목표·롤모델 하나([com.codex.appgoodwords.data.GoalTracking.homeLine]). 목표 탭이 비었으면 null입니다. */
     goalLine: HomeGoalLine? = null,
     onOpenGoal: (Long) -> Unit = {},
+    /** 오늘 볼 공부 카드(사용자가 정함, 2026-12-11). 볼 카드가 없고 오늘 본 카드도 없으면 자리를 내지 않습니다. */
+    studyToday: StudyCards.Today = StudyCards.Today(emptyList(), 0),
+    /** 카드가 붙은 공부 노트. 노트 이름을 적고, 누르면 그 노트로 갑니다. */
+    studyNoteOf: (StudyCardEntity) -> ContentItemEntity? = { null },
+    onOpenStudyNote: (ContentItemEntity) -> Unit = {},
+    onReviewStudyCard: (StudyCardEntity, Boolean) -> Unit = { _, _ -> },
     /** 오늘의 걸음. null이면 카드를 두지 않습니다. */
     dailyLoop: DailyProgress? = null,
     /** 걸음을 누르면 그 화면으로 데려갑니다. 알려만 주면 다시 찾아 들어가야 합니다. */
@@ -363,6 +371,25 @@ fun HomeScreen(
                             goalLine?.let { line ->
                                 RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
                                     HomeGoalCard(line = line, onOpen = onOpenGoal)
+                                }
+                            }
+                            // 목표 카드 아래, 걸음 카드 위(사용자가 고름, 2026-12-11). 볼 차례인 카드가 있을 때만 나옵니다 —
+                            // 오늘 다 봤으면 한 줄만 남기고, 하나도 안 본 날 볼 것도 없으면 자리를 내지 않습니다.
+                            val studyCard = studyToday.current
+                            if (studyCard != null) {
+                                RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
+                                    val note = studyNoteOf(studyCard)
+                                    HomeStudyCard(
+                                        card = studyCard,
+                                        remaining = studyToday.remaining,
+                                        noteTitle = note?.title?.ifBlank { null } ?: note?.body?.lineSequence()?.firstOrNull().orEmpty(),
+                                        onOpenNote = { note?.let(onOpenStudyNote) },
+                                        onReview = { knew -> onReviewStudyCard(studyCard, knew) }
+                                    )
+                                }
+                            } else if (studyToday.reviewedToday > 0) {
+                                RiseIn(index = rise++, key = tabs[page], shadowColor = cardGlow, shape = cardShape) {
+                                    HomeStudyDone(reviewedToday = studyToday.reviewedToday)
                                 }
                             }
                             dailyLoop?.let { progress ->

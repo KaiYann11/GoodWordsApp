@@ -56,6 +56,10 @@ import com.codex.appgoodwords.data.YearReviewSummary
 import com.codex.appgoodwords.data.MoodPractice
 import com.codex.appgoodwords.data.OnThisDay
 import com.codex.appgoodwords.data.RecordLinkEntity
+import com.codex.appgoodwords.data.StudyCardDraft
+import com.codex.appgoodwords.data.StudyCardEntity
+import com.codex.appgoodwords.data.StudyCardExtraction
+import com.codex.appgoodwords.data.StudyCards
 import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.ReminderSettings
 import com.codex.appgoodwords.data.ReportPeriod
@@ -361,6 +365,15 @@ class MainViewModel(
 
     /** 오늘 날짜. 날이 바뀔 때만 내보냅니다. */
     private val currentDate: Flow<LocalDate> = minuteTicks.map { LocalDate.now() }.distinctUntilChanged()
+
+    /** 공부 노트의 핵심 카드 전부(사용자가 정함, 2026-12-11). 노트 상세가 자기 노트 것만 골라 씁니다. */
+    val studyCards = container.repository.observeStudyCards()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 홈 "오늘" 칸의 공부 카드 — 오늘 볼 차례인 카드와 오늘 본 장수([StudyCards.today]). 날이 바뀌면 다시 셉니다. */
+    val studyToday: StateFlow<StudyCards.Today> = combine(studyCards, allItems, currentDate) { cards, items, date ->
+        StudyCards.today(cards, items, date)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyCards.Today(emptyList(), 0))
 
     /**
      * 최근 네 주의 점수 흐름.
@@ -1925,6 +1938,43 @@ class MainViewModel(
         container.aiModels.recordAnswer(aiSettings, answer)
         val explanation = ConceptExplanation.parse(answer.text)
         container.repository.saveConceptExplanation(id, explanation)
+    }
+
+    /**
+     * 공부 노트를 AI에게 보내 핵심 카드 후보를 받아 옵니다. 담지는 않습니다 — 화면에서 골라 [addStudyCards]로 담습니다.
+     */
+    suspend fun extractStudyCards(noteId: Long): Result<List<StudyCardDraft>> = runCatching {
+        val note = container.repository.getContentItem(noteId) ?: error("공부 노트를 찾을 수 없습니다.")
+        check(note.type == ContentType.CONCEPT) { "핵심 카드는 공부 노트에서만 뽑습니다." }
+        check(note.body.isNotBlank() || note.title.isNotBlank()) { "노트에 적은 것이 없습니다." }
+        val existing = container.repository.getStudyCards(noteId)
+        val aiSettings = container.settingsStore.getAiFeedbackSettings()
+        val answer = container.aiFeedbackClient.ask(
+            system = StudyCardExtraction.systemPrompt(),
+            user = StudyCardExtraction.userPrompt(note, existing),
+            model = container.aiModels.requestModel(aiSettings),
+            aiSettings = aiSettings,
+            syncSettings = container.settingsStore.getServerSyncSettings()
+        )
+        container.aiModels.recordAnswer(aiSettings, answer)
+        StudyCardExtraction.parse(answer.text, existing)
+    }
+
+    suspend fun addStudyCards(noteId: Long, drafts: List<StudyCardDraft>): Result<Int> = runCatching {
+        container.repository.addStudyCards(noteId, drafts)
+    }
+
+    suspend fun updateStudyCard(cardId: Long, question: String, answer: String): Result<Unit> = runCatching {
+        container.repository.updateStudyCard(cardId, question, answer)
+    }
+
+    suspend fun deleteStudyCard(cardId: Long): Result<Unit> = runCatching {
+        container.repository.deleteStudyCard(cardId)
+        Unit
+    }
+
+    suspend fun reviewStudyCard(card: StudyCardEntity, knew: Boolean): Result<StudyCardEntity> = runCatching {
+        container.repository.reviewStudyCard(card.id, knew)
     }
 
     /**

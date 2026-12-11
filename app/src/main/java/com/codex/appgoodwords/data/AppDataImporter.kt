@@ -21,7 +21,8 @@ data class AppImportResult(
     val stepCountCount: Int = 0,
     val walkCount: Int = 0,
     val goalTimeLogCount: Int = 0,
-    val recordLinkCount: Int = 0
+    val recordLinkCount: Int = 0,
+    val studyCardCount: Int = 0
 )
 
 class AppDataImporter(
@@ -79,6 +80,7 @@ class AppDataImporter(
         val walkDao = database.walkDao()
         val goalTimeLogDao = database.goalTimeLogDao()
         val recordLinkDao = database.recordLinkDao()
+        val studyCardDao = database.studyCardDao()
 
         val previousReminders = database.todoDao().getPendingReminders()
         val deletedSyncIds = incoming.deletions.map { it.syncId }
@@ -103,6 +105,7 @@ class AppDataImporter(
                 walkDao.deleteBySyncIds(deletedSyncIds)
                 goalTimeLogDao.deleteBySyncIds(deletedSyncIds)
                 recordLinkDao.deleteBySyncIds(deletedSyncIds)
+                studyCardDao.deleteBySyncIds(deletedSyncIds)
             }
 
             val localItemIds = itemDao.getAll().associate { it.syncId to it.id }
@@ -201,6 +204,9 @@ class AppDataImporter(
 
             val localLinkIds = recordLinkDao.getAll().associate { it.syncId to it.id }
             recordLinkDao.insertAll(incoming.recordLinks.map { it.copy(id = localLinkIds[it.syncId] ?: 0L) })
+
+            val localCardIds = studyCardDao.getAll().associate { it.syncId to it.id }
+            studyCardDao.insertAll(incoming.studyCards.map { it.copy(id = localCardIds[it.syncId] ?: 0L) })
         }
 
         // 예약은 DB 밖(AlarmManager)에 있어서 함께 바뀌지 않습니다.
@@ -234,7 +240,8 @@ class AppDataImporter(
             stepCountCount = incoming.stepCounts.size,
             walkCount = incoming.walks.size,
             goalTimeLogCount = incoming.goalTimeLogs.size,
-            recordLinkCount = incoming.recordLinks.size
+            recordLinkCount = incoming.recordLinks.size,
+            studyCardCount = incoming.studyCards.size
         )
     }
 
@@ -257,6 +264,7 @@ class AppDataImporter(
         val ongoingWalks = database.walkDao().getUnfinished()
 
         database.withTransaction {
+            database.studyCardDao().clearAll()
             database.recordLinkDao().clearAll()
             database.goalTimeLogDao().clearAll()
             database.walkDao().clearAll()
@@ -345,6 +353,10 @@ class AppDataImporter(
             if (snapshot.recordLinks.isNotEmpty()) {
                 database.recordLinkDao().insertAll(snapshot.recordLinks)
             }
+
+            if (snapshot.studyCards.isNotEmpty()) {
+                database.studyCardDao().insertAll(snapshot.studyCards)
+            }
         }
 
         // 예약은 DB 밖(AlarmManager)에 있어서 함께 지워지지 않는다.
@@ -386,7 +398,8 @@ class AppDataImporter(
             stepCountCount = snapshot.stepCounts.size,
             walkCount = snapshot.walks.size,
             goalTimeLogCount = snapshot.goalTimeLogs.size,
-            recordLinkCount = snapshot.recordLinks.size
+            recordLinkCount = snapshot.recordLinks.size,
+            studyCardCount = snapshot.studyCards.size
         )
     }
 }

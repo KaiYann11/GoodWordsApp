@@ -146,6 +146,8 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 | 'AI에게 말하기'의 물음(입력·날짜·요일만)·답 읽기·이름 맞추기(`AiTalk.match` — 담기는 `AiSort.match`를 거침)·질문 셈(`AiTalkQuestions` — 위 계산기만 부름, 못 한 것을 세지 않음)·실행과 묶음 되돌리기(`AiTalkExecutor` — 실행 앞뒤 스냅숏 차이를 기록해 되돌림)·상태 치우기(`AiTalk.prune`) | `AiTalk` · `AiTalkQuestions` · `AiTalkExecutor` · 예약/실행 `AiTalkCoordinator` · 기기 상태 `SettingsStore.updateAiTalkStates` |
 | AI에 일기·목표가 어디까지 나가는지(목표에 들인 시간은 숫자만, 글은 안 감) | `GrowthPrompt.diaryLine` · `GrowthPrompt.directionLines` (돌아보기·한마디 공용) |
 | AI 돌아보기에 가는 글귀 메모(1.38.0 — **그 기간에 적은 것만**, 하루 돌아보기는 그날 것만 · 글귀·링크·영상에 적은 것만, 목표의 되새긴 기록·개념의 AI 설명은 안 감 — 사용자가 정함, 2026-12-11) | `GrowthPrompt.memoLines` → `GrowthDigest.memoLines`(`isEmpty`에 셈). 한마디(`DailyCoachPrompt`)에는 싣지 않습니다 |
+| 공부 카드 — 다음 볼 날(상자 5칸: 알았다 1→3→7→14→30일, 헷갈렸다는 1칸·내일 · 새 카드 하루 10장 · 밀린 것 먼저 — 사용자가 정함, 2026-12-11)·노트 상세의 다음 볼 날 한 줄·AI 설명으로 만드는 카드 | `StudyCards`(`review`·`today`·`scheduleLine`·`fromExplanation`) → 홈 `MainViewModel.studyToday` → `HomeStudyCard`/`HomeStudyDone`(오늘 칸, 목표 카드 아래) · 상세 `StudyCardsHost`/`StudyCardSectionBody` |
+| 공부 노트에서 AI가 뽑는 핵심 카드 후보(많아야 6장 · 노트 본문만 · 이미 있는 물음 빼고 · 골라 담기) | `StudyCardExtraction`(물음·답 읽기) → `MainViewModel.extractStudyCards` → 고르는 창 `StudyCandidatesDialog` → `AppRepository.addStudyCards`(같은 노트의 같은 물음은 건너뜀) |
 | 홈 글귀 카드의 최근 메모 한 줄(1.38.0) | `ContentMemos.latestByItem`(적은 날, 빈 메모 건너뜀) → `HomeScreen(latestQuoteMemos)` → `TodayQuoteCard(latestMemoOf)`의 `LatestMemoLine`. 글귀 누르기와 같은 자리라 누르면 상세 |
 | 오늘 나눈 말·앞서 받은 말을 AI에 다시 싣는 범위 | `DailyCoachPrompt.talkLines`·`givenTipLines`·`givenQuoteLines` (공통 `sharedTalk`·`DailyCoachSharing` — 받을 때 허용했던 범위를 지금 끄면 제외) |
 | 지금의 글귀(홈 맨 위·위젯·알림이 함께 보는 것) | `SettingsStore.widgetContentIdFlow` · 고르기 `QuoteWidget.pickNextItem` · 홈 카드를 밀어 넘기기(안 읽었으면 읽음까지 — 사용자가 정함, 2026-11-18) `MainViewModel.swipeHomeQuote`(되돌리기 `undoHomeQuoteSwipe`) |
@@ -235,7 +237,7 @@ node --test server/tests/server.test.mjs server/tests/transport.test.mjs server/
 - **붙여 둔 사진은 `attachmentImageRequest`로 그립니다**(`AttachmentThumbnails`·`PhotoThumbnail`·`AttachmentViewerDialog`).
   동기화가 주소를 서버 것(`appgoodwords://attachment/…`)으로 바꾸므로, 주소를 Coil에 그대로 넘기면 올리기 전에만 보이고
   올린 뒤에는 오류 없이 빈칸이 됩니다(1.22.0까지 보관함 상세가 그랬습니다). 상세의 영상은 아직 주소를 그대로 씁니다(`BACKLOG.md`).
-- **탭 번호는 이름표일 뿐입니다** — 보관함 `LibraryTab`(메모·개념·임시저장소 번호는 노트 칸 알약, 행복한 순간·좋아하는 것은 행복
+- **탭 번호는 이름표일 뿐입니다** — 보관함 `LibraryTab`(메모·공부(`CONCEPT`)·임시저장소 번호는 노트 칸 알약, 행복한 순간·좋아하는 것은 행복
   칸 알약), 홈 `HomeTab`. 검색이 번호로 짚어 오므로 차례에 맞춰 번호를 바꾸지 않습니다.
 - **지운 기록을 가리키는 이은 줄은 지우지 않습니다**(`RecordIndex.resolve`가 없는 기록을 화면에서만 뺍니다 — 목표에 이어 둔 루틴과
   같은 규칙). 줄이 사라지는 것은 사용자가 풀 때뿐이고 그때는 표식(`RECORD_LINK`)을 남깁니다. 행복한 순간을 고칠 때 칩이 다루는 것은

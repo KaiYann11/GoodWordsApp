@@ -337,6 +337,7 @@ function emptySnapshot(overrides = {}) {
     walks: [],
     goalTimeLogs: [],
     recordLinks: [],
+    studyCards: [],
     ...overrides,
   };
 }
@@ -3484,7 +3485,7 @@ describe("임시저장소와 메모", () => {
     await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ schemaVersion: 20, items }) });
     const stored = await (await api("/api/snapshot")).json();
     // 올린 것이 옛 형식이라도 돌려주는 것은 서버의 형식이다.
-    assert.equal(stored.schemaVersion, 31);
+    assert.equal(stored.schemaVersion, 32);
     assert.deepEqual(new Set(stored.items.map(item => item.type)), new Set(["INBOX", "MEMO", "CONCEPT"]));
   });
 
@@ -3705,7 +3706,7 @@ describe("오늘 기분", () => {
     // 옛 앱과, 29는 루틴의 요일·시각을 버린 채 고쳐 올리는 옛 앱과, 30은 할 일의 반복을 버린 채 고쳐 올리는 옛 앱과
     // 가르려고 올렸습니다.
     const health = await (await api("/api/health")).json();
-    assert.equal(health.schemaVersion, 31);
+    assert.equal(health.schemaVersion, 32);
   });
 
   it("다른 날 기분은 합치지 않는다", async () => {
@@ -4917,5 +4918,141 @@ describe("웹 따라잡기 — 지난날 루틴·독후감 분류·아이디어 
     assert.equal((await (await api(`/api/content/${quote.id}/toggle-confirm`, { method: "POST" })).json()).confirmed, true);
     const stored = await (await api("/api/snapshot")).json();
     assert.equal(stored.exposureEvents.filter((event) => event.eventType === "CONFIRMED").length, 1);
+  });
+});
+
+describe("공부 노트의 핵심 카드", () => {
+  async function resetServer() {
+    await api("/api/snapshot", { method: "PUT", body: emptySnapshot({ deletions: [] }) });
+  }
+
+  function note(overrides = {}) {
+    return {
+      id: 1,
+      syncId: "note-1",
+      updatedAt: 1000,
+      type: "CONCEPT",
+      title: "TCP 연결",
+      body: "3-way handshake",
+      createdAt: 1000,
+      ...overrides,
+    };
+  }
+
+  function card(overrides = {}) {
+    return {
+      id: 1,
+      syncId: "card-1",
+      updatedAt: 3_000,
+      noteSyncId: "note-1",
+      question: "연결 수립 단계는?",
+      answer: "SYN → SYN-ACK → ACK",
+      box: 2,
+      dueDate: "2026-12-14",
+      reviewCount: 2,
+      lastReviewedAt: 2_900,
+      createdAt: 2_000,
+      ...overrides,
+    };
+  }
+
+  it("카드가 상자·다음 볼 날과 함께 남고, 어느 노트의 것인지 모르거나 물음이 없는 것은 버린다", async () => {
+    await api("/api/snapshot", {
+      method: "PUT",
+      body: emptySnapshot({
+        items: [note()],
+        studyCards: [
+          card(),
+          card({ syncId: "no-note", noteSyncId: "" }),
+          card({ syncId: "no-question", question: "  " }),
+          card({ syncId: "odd", question: "다른 물음", box: 9, dueDate: "내일", reviewCount: -1 }),
+        ],
+      }),
+    });
+
+    const stored = await (await api("/api/snapshot")).json();
+
+    assert.deepEqual(stored.studyCards.map((entry) => entry.syncId), ["card-1", "odd"]);
+    assert.equal(stored.studyCardCount, 2);
+    assert.equal(stored.studyCards[0].box, 2);
+    assert.equal(stored.studyCards[0].dueDate, "2026-12-14");
+    // 앱 AppDataJson.toStudyCards와 같게 고친다.
+    const odd = stored.studyCards[1];
+    assert.equal(odd.box, 5);
+    assert.equal(odd.dueDate, "");
+    assert.equal(odd.reviewCount, 0);
+  });
+
+  it("두 기기에서 같은 카드를 누르면 나중에 누른 쪽이 남는다", async () => {
+    await resetServer();
+    await api("/api/sync", { method: "POST", body: emptySnapshot({ items: [note()], studyCards: [card()] }) });
+    const merged = await (
+      await api("/api/sync", {
+        method: "POST",
+        body: emptySnapshot({ studyCards: [card({ box: 1, dueDate: "2026-12-12", updatedAt: 4_000 })] }),
+      })
+    ).json();
+
+    assert.equal(merged.studyCards.length, 1);
+    assert.equal(merged.studyCards[0].box, 1);
+    assert.equal(merged.studyCards[0].dueDate, "2026-12-12");
+  });
+
+  it("같은 노트의 같은 물음은 한 장으로 합치고 사라진 쪽에 표식을 남긴다", async () => {
+    await resetServer();
+    const merged = await (
+      await api("/api/sync", {
+        method: "POST",
+        body: emptySnapshot({
+          items: [note()],
+          studyCards: [card({ syncId: "card-a", updatedAt: 3_000 }), card({ syncId: "card-b", question: " 연결  수립 단계는? ", updatedAt: 4_000 })],
+        }),
+      })
+    ).json();
+
+    // 앱 SyncDeduplicator.studyCardFingerprint와 같은 규칙이어야 두 기기가 서로를 고치지 않는다.
+    assert.deepEqual(merged.studyCards.map((entry) => entry.syncId), ["card-b"]);
+    assert.ok(merged.deletions.some((entry) => entry.syncId === "card-a" && entry.entityType === "STUDY_CARD"));
+  });
+
+  it("같은 노트 둘이 하나로 합쳐지면 카드가 남은 노트로 옮겨 가고, 붙을 노트가 없는 카드는 버린다", async () => {
+    await resetServer();
+    const merged = await (
+      await api("/api/sync", {
+        method: "POST",
+        body: emptySnapshot({
+          items: [note({ syncId: "note-old", updatedAt: 1_000 }), note({ id: 2, syncId: "note-new", updatedAt: 2_000 })],
+          studyCards: [card({ noteSyncId: "note-old" }), card({ syncId: "orphan", noteSyncId: "note-gone", question: "고아" })],
+        }),
+      })
+    ).json();
+
+    assert.deepEqual(merged.items.filter((item) => item.type === "CONCEPT").map((item) => item.syncId), ["note-new"]);
+    assert.deepEqual(merged.studyCards.map((entry) => [entry.syncId, entry.noteSyncId]), [["card-1", "note-new"]]);
+  });
+
+  it("지운 카드는 표식이 있으면 되살아나지 않는다", async () => {
+    await resetServer();
+    await api("/api/sync", { method: "POST", body: emptySnapshot({ items: [note()], studyCards: [card()] }) });
+    const merged = await (
+      await api("/api/sync", {
+        method: "POST",
+        body: emptySnapshot({ deletions: [{ syncId: "card-1", entityType: "STUDY_CARD", deletedAt: 9_000 }] }),
+      })
+    ).json();
+
+    assert.equal(merged.studyCards.length, 0);
+  });
+
+  it("웹에서 공부 노트를 지우면 카드도 표식과 함께 지운다", async () => {
+    await resetServer();
+    await api("/api/sync", { method: "POST", body: emptySnapshot({ items: [note()], studyCards: [card()] }) });
+    const existing = (await (await api("/api/snapshot")).json()).items.find((item) => item.syncId === "note-1");
+
+    await api(`/api/content/${existing.id}`, { method: "DELETE" });
+    const stored = await (await api("/api/snapshot")).json();
+
+    assert.equal(stored.studyCards.length, 0);
+    assert.ok(stored.deletions.some((entry) => entry.syncId === "card-1" && entry.entityType === "STUDY_CARD"));
   });
 });

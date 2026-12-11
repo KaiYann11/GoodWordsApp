@@ -93,6 +93,12 @@ class AppDataSnapshotCountTest {
                 toKind = RecordKind.DIARY.name,
                 toSyncId = "d1"
             )
+        ),
+        studyCards = listOf(
+            StudyCardEntity(
+                id = 1, syncId = "sc-card1", noteSyncId = "i1", question = "연결 수립 단계는?", answer = "SYN → SYN-ACK → ACK",
+                box = 2, dueDate = "2026-08-29", reviewCount = 3, lastReviewedAt = 500L
+            )
         )
     )
 
@@ -122,12 +128,14 @@ class AppDataSnapshotCountTest {
         assertEquals("걷기가 파일에 담기지 않았습니다.", 2, WalkPath.decode(restored.walks.single().path).size)
         assertEquals("목표에 들인 시간이 파일에 담기지 않았습니다.", 90, restored.goalTimeLogs.single().minutes)
         assertEquals("이은 줄이 파일에 담기지 않았습니다.", "d1", restored.recordLinks.single().toSyncId)
+        // 상자와 다음 볼 날까지 돌아와야 합니다. 빠지면 가져올 때마다 외운 것이 새 카드로 돌아갑니다.
+        assertEquals("핵심 카드가 파일에 담기지 않았습니다.", snapshot.studyCards, restored.studyCards)
     }
 
     @Test
     fun theCountAddsUpEveryKind() {
         // 새 종류를 만들고 recordCount에 더하지 않으면 여기서 걸립니다.
-        assertEquals(16, snapshot.recordCount)
+        assertEquals(17, snapshot.recordCount)
     }
 
     @Test

@@ -4,7 +4,7 @@ package com.codex.appgoodwords.data
 enum class SearchKind(val label: String) {
     QUOTE("글귀"),
     MEMO("메모"),
-    CONCEPT("개념"),
+    CONCEPT("공부"),
     INBOX("임시저장소"),
     /** 보관함 "행복" 칸(사용자가 정함, 2026-11-12). 고르면 그 기록의 화면으로 갑니다. */
     HAPPY_MOMENT("행복한 순간"),

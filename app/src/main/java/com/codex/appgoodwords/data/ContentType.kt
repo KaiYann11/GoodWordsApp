@@ -19,6 +19,14 @@ enum class ContentType {
     INBOX,
     MEMO,
     NOT_TO_DO,
+
+    /**
+     * 공부 노트 — 보관함 "노트" 칸의 "공부" 알약(사용자가 정함, 2026-12-11; 예전 이름 "개념").
+     *
+     * 공부한 것을 적고, 거기서 떠올려 볼 핵심을 물음·답 카드([StudyCardEntity])로 뽑아 둡니다. 볼 날이 된 카드는 홈 "오늘"
+     * 칸에 나옵니다. 모르는 용어 하나를 적고 AI에게 뜻을 묻던 쓰임([ConceptExplanation])도 그대로입니다. 저장된 이름(`CONCEPT`)은
+     * 동기화·옛 앱과 맞추려고 그대로 둡니다.
+     */
     CONCEPT,
 
     /**
@@ -85,7 +93,7 @@ enum class ContentType {
             INBOX -> "임시저장소"
             MEMO -> "메모"
             NOT_TO_DO -> "금지"
-            CONCEPT -> "개념"
+            CONCEPT -> "공부"
             PRINCIPLE -> "원칙"
             VISION -> "이상향"
             GOAL -> "목표"

@@ -54,6 +54,14 @@ object SyncDeduplicator {
             }
             .filterNot { it.fromKind == it.toKind && it.fromSyncId == it.toSyncId }
         val recordLinks = resolve(repointedLinks, { it.syncId }, { it.updatedAt }, RecordLinks::fingerprint)
+        // 카드는 노트를 먼저 남은 노트로 옮긴 뒤에 견줍니다. 두 노트가 하나로 합쳐졌으면 같은 물음이 둘이 될 수 있습니다.
+        // 서버 `deduplicate()`와 같은 차례여야 합니다.
+        val studyCards = resolve(
+            snapshot.studyCards.map { card -> card.copy(noteSyncId = items.survivorOf(card.noteSyncId)) },
+            { it.syncId },
+            { it.updatedAt },
+            ::studyCardFingerprint
+        )
 
         return snapshot.copy(
             items = items.kept.map { item ->
@@ -79,6 +87,7 @@ object SyncDeduplicator {
             // 사라진 목표를 가리키던 시간은 남은 목표로 옮겨 붙입니다. 안 옮기면 쌓은 시간이 목표를 잃습니다.
             goalTimeLogs = goalTimeLogs.kept.map { log -> log.copy(goalSyncId = items.survivorOf(log.goalSyncId)) },
             recordLinks = recordLinks.kept,
+            studyCards = studyCards.kept,
             // 사라진 책을 가리키던 독서 기록은 남은 책으로 옮겨 붙입니다.
             bookReadingLogs = readingLogs.kept.map { log ->
                 if (log.bookSyncId.isBlank()) log
@@ -250,6 +259,13 @@ object SyncDeduplicator {
      */
     private fun goalTimeLogFingerprint(log: GoalTimeLogEntity): String =
         if (log.goalSyncId.isBlank() || log.loggedAt <= 0L) "" else log.goalSyncId.trim() + "|" + log.loggedAt
+
+    /**
+     * 같은 노트에 같은 물음이면 같은 카드입니다(띄어쓰기·대소문자만 다른 것도). 같은 카드를 다른 `syncId`로 다시 올려도
+     * (예전 설치의 백업 등) 한 장만 남습니다. 서버 `studyCardFingerprint`와 같아야 합니다.
+     */
+    private fun studyCardFingerprint(card: StudyCardEntity): String =
+        if (card.noteSyncId.isBlank() || card.question.isBlank()) "" else card.noteSyncId.trim() + "|" + normalize(card.question)
 
     /** 띄어쓰기와 대소문자만 다른 것도 같은 내용으로 봅니다. */
     private fun normalize(value: String): String = value.trim().lowercase().replace(WHITESPACE, " ")

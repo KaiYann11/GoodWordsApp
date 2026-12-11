@@ -235,7 +235,7 @@ private fun NoteContent(
             items(LibraryTab.NOTE_PILLS) { pill ->
                 CountFilterPill(
                     title = when (pill) {
-                        LibraryTab.CONCEPT -> "개념"
+                        LibraryTab.CONCEPT -> "공부"
                         LibraryTab.INBOX -> "임시저장소"
                         else -> "메모"
                     },

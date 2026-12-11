@@ -49,10 +49,10 @@ class Migration27To28Test {
         }
 
         val after = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
+            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30, AppDatabase.MIGRATION_30_31)
             .build()
         try {
-            assertEquals(30, after.openHelper.writableDatabase.version)
+            assertEquals(31, after.openHelper.writableDatabase.version)
             // 쓰던 루틴이 그대로 있어야 합니다. 비었으면 통째로 지워진 것입니다. 이미 있던 루틴은 매일·상시입니다.
             val routines = after.routineDao().getAll().sortedBy { it.id }
             assertEquals(listOf(stretching, water), routines)
