@@ -20,6 +20,12 @@ data class GrowthDigest(
     val quoteLines: List<String>,
     val bookLines: List<String>,
     /**
+     * 이 기간에 글귀·링크·영상에 적은 메모 — 글귀 이름과 메모 한 줄씩(사용자가 정함, 2026-12-11).
+     * **적은 날이 기간 안인 것만 싣습니다.** 하루 돌아보기에는 그날 적은 메모만 갑니다("하루돌아보기시 그날 작성된 메모만").
+     * 목표의 되새긴 기록·개념의 AI 설명처럼 내 기록에 붙은 메모는 싣지 않습니다([GrowthPrompt.memoLines]).
+     */
+    val memoLines: List<String> = emptyList(),
+    /**
      * 날마다의 걸음 수와 기록한 걷기. **숫자만 담습니다**(사용자가 정함, 2026-11-07 — 위치·경로는 AI에 보내지 않음).
      * 지나온 길을 받지도 않으므로([Walking.factLine]) 실수로 실을 수도 없습니다.
      */
@@ -61,6 +67,7 @@ data class GrowthDigest(
             todoLines.isEmpty() &&
             diaryLines.isEmpty() &&
             quoteLines.isEmpty() &&
+            memoLines.isEmpty() &&
             bookLines.isEmpty() &&
             moodLines.isEmpty() &&
             walkLines.isEmpty()
@@ -96,6 +103,12 @@ data class PendingGrowthPrompt(
 object GrowthPrompt {
     /** 한 갈래에서 실을 줄 수. 넘치면 값이 오르고 답도 두루뭉술해집니다. */
     private const val MAX_LINES = 30
+
+    /** 글귀 메모 한 편의 글자 수. 생각 한 토막이면 충분하고, 길게 적은 날도 값이 불어나지 않게. */
+    private const val MEMO_BODY_LIMIT = 200
+
+    /** 메모 줄 앞에 붙이는 글귀 이름의 글자 수. 어느 글귀에 적은 것인지 알아볼 만큼만. */
+    private const val MEMO_TITLE_LIMIT = 40
 
     /** 일기 본문을 실을 때의 한 편당 글자 수. */
     private const val DIARY_BODY_LIMIT = 400
@@ -138,7 +151,9 @@ object GrowthPrompt {
         /** 목표에 들인 시간. [includeGoals]일 때 시간 숫자만 실립니다([directionLines]). */
         goalTimeLogs: List<GoalTimeLogEntity> = emptyList(),
         /** 날짜별 독서. 하루 돌아보기의 [어제와 견준 것]에서 편 책의 수로만 쓰입니다. */
-        readingLogs: List<BookReadingLogEntity> = emptyList()
+        readingLogs: List<BookReadingLogEntity> = emptyList(),
+        /** 글귀에 적은 메모. 기간 안에 적은 것만 [memoLines]로 실립니다. */
+        contentMemos: List<ContentMemoEntity> = emptyList()
     ): GrowthDigest {
         val from = today.minusDays((period.days - 1).toLong())
         val inRange = { millis: Long -> toDate(millis, zoneId).let { !it.isBefore(from) && !it.isAfter(today) } }
@@ -189,6 +204,8 @@ object GrowthPrompt {
                 title.takeIf { it.isNotBlank() }
                     ?.plus(if (item.author.isNotBlank()) " (${item.author.trim()})" else "")
             }
+
+        val memoLines = memoLines(contentMemos, items, inRange)
 
         val bookLines = books
             .sortedByDescending { it.updatedAt }
@@ -250,6 +267,7 @@ object GrowthPrompt {
             diaryLines = diaryLines,
             quoteLines = quoteLines,
             bookLines = bookLines,
+            memoLines = memoLines,
             walkLines = walkLines,
             ownedQuoteLines = ownedQuoteLines,
             moodLines = moodLines,
@@ -275,6 +293,39 @@ object GrowthPrompt {
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .take(MAX_LINES)
+    }
+
+    /**
+     * 글귀에 적은 메모 한 줄씩 — "글귀 이름: 메모".
+     *
+     * **기간 안에 적은 것만 갑니다**(사용자가 정함, 2026-12-11). 하루 돌아보기라면 그날 적은 메모뿐이고, 오래전 메모가
+     * 오늘의 생각처럼 읽히지 않습니다. 고친 날이 아니라 **적은 날**로 셉니다 — 메모는 고치지 않고 쌓는 것입니다.
+     *
+     * **글귀·링크·영상([ContentType.isReadingContent])에 적은 것만 갑니다.** 같은 덧메모라도 목표의 되새긴 기록은
+     * 일기만큼 사적이라 싣지 않고([directionLines]), 개념의 AI 설명은 AI가 쓴 글이라 내 생각이 아닙니다.
+     * 글귀가 지워졌거나 아직 이 기기에 없으면 어느 쪽인지 알 수 없어 싣지 않습니다.
+     */
+    fun memoLines(
+        memos: List<ContentMemoEntity>,
+        items: List<ContentItemEntity>,
+        inRange: (Long) -> Boolean
+    ): List<String> {
+        val itemById = items.associateBy { it.id }
+        return memos
+            .filter { inRange(it.createdAt) }
+            .mapNotNull { memo ->
+                val item = itemById[memo.contentItemId]?.takeIf { it.type.isReadingContent } ?: return@mapNotNull null
+                val body = memo.body.trim().replace(WHITESPACE, " ").take(MEMO_BODY_LIMIT)
+                if (body.isBlank()) return@mapNotNull null
+                val title = item.title.trim().ifBlank { item.body.trim() }.replace(WHITESPACE, " ")
+                    .ifBlank { memo.contentTitle.trim() }
+                    .ifBlank { "제목 없는 글귀" }
+                    .let { if (it.length > MEMO_TITLE_LIMIT) it.take(MEMO_TITLE_LIMIT) + "…" else it }
+                memo.createdAt to "$title: $body"
+            }
+            .sortedBy { it.first }
+            .takeLast(MAX_LINES)
+            .map { it.second }
     }
 
     /**
@@ -358,6 +409,10 @@ object GrowthPrompt {
         )
         appendLine("- 지난번과 똑같은 말을 그대로 되풀이하지 않습니다.")
         appendLine(
+            "- [글귀에 적은 메모]는 사용자가 글귀를 읽고 든 생각입니다. 있으면 그 생각을 받아 이어 줍니다. " +
+                "메모를 그대로 옮겨 적거나 고쳐 주려 들지 않습니다."
+        )
+        appendLine(
             "- [내가 가려는 방향]이 있으면 기록을 그 방향과 이어 봅니다. 가까워진 것을 먼저 짚고, 다음 걸음도 " +
                 "그쪽으로 권합니다. 방향을 숙제처럼 들이밀거나 멀다고 나무라지 않습니다."
         )
@@ -401,6 +456,7 @@ object GrowthPrompt {
         section("일기", digest.diaryLines)
         section("그날의 기분 (찍은 것이 먼저, 마지막 기록 기준)", digest.moodLines)
         section("읽은 글귀", digest.quoteLines)
+        section("글귀에 적은 메모 (이 기간에 적은 것, 글귀: 메모)", digest.memoLines)
         section("독서", digest.bookLines)
         section("걷기 (걸음 수·기록한 걷기, 숫자만)", digest.walkLines)
         section("어제와 견준 것 (어제 하루 전체 · 오늘 지금까지, 한 일의 수)", digest.comparisonLines)

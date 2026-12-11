@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,10 +73,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.ReadingCombo
 import com.codex.appgoodwords.ui.theme.Motion
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +95,7 @@ internal const val homeQuoteNextTag = "home_quote_next"
 internal const val homeQuoteAddTag = "home_quote_add"
 internal const val homeQuoteSwipeHintTag = "home_quote_swipe_hint"
 internal const val homeQuoteRippleTag = "home_quote_ripple"
+internal const val homeQuoteMemoTag = "home_quote_memo"
 
 /**
  * 홈 맨 위의 글귀.
@@ -181,7 +187,9 @@ fun TodayQuoteCard(
     /** 오늘 읽은 글귀 수(보관함 콤보와 같은 수). 이번에 읽어 이정표에 닿으면 잔물결이 크게 번집니다. */
     readToday: Int = 0,
     /** 머리의 ⋯에서 고른 빈도(사용자가 정함, 2026-12-09). 그만 보기면 부르는 쪽이 다음 글귀로 넘깁니다. */
-    onRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> }
+    onRotation: (ContentItemEntity, QuoteRotation) -> Unit = { _, _ -> },
+    /** 그 글귀에 가장 최근에 적은 메모. 없으면 null이고 줄도 없습니다. */
+    latestMemoOf: (ContentItemEntity) -> ContentMemoEntity? = { null }
 ) {
     var lit by remember(pulseKey) { mutableStateOf(pulseKey > 0) }
     LaunchedEffect(pulseKey) {
@@ -359,6 +367,7 @@ fun TodayQuoteCard(
                             ) { target ->
                                 QuoteBody(
                                     item = target,
+                                    latestMemo = latestMemoOf(target),
                                     onOpen = onOpen,
                                     swipeLabel = if (shownConfirmed) "다음 글귀로 넘기기" else "읽음으로 적고 다음 글귀로 넘기기",
                                     onSwipe = { onSwipe(target) }
@@ -479,6 +488,7 @@ private fun SwipeHint(readsToo: Boolean, modifier: Modifier = Modifier) {
 @Composable
 private fun QuoteBody(
     item: ContentItemEntity,
+    latestMemo: ContentMemoEntity?,
     onOpen: (ContentItemEntity) -> Unit,
     swipeLabel: String,
     onSwipe: () -> Unit
@@ -535,8 +545,67 @@ private fun QuoteBody(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        latestMemo?.let { LatestMemoLine(it) }
     }
 }
+
+/**
+ * 이 글귀에 가장 최근에 적은 메모 한 줄(사용자가 정함, 2026-12-11).
+ *
+ * 메모는 상세 화면 깊숙이 있어, 적어 두고 나면 다시 만날 일이 없었습니다. 글귀를 다시 만나는 자리에 그때의 생각을
+ * 함께 둡니다. **글귀가 주인이라** 작고 옅게, 한 줄에서 자릅니다 — 다 읽으려면 누르면 상세가 열립니다(글귀 누르기와 같은 자리).
+ * 언제 적었는지 날짜를 앞에 붙입니다. 같은 글귀라도 읽을 때마다 드는 생각이 달라, 언제의 생각인지가 뜻의 반입니다.
+ */
+@Composable
+private fun LatestMemoLine(memo: ContentMemoEntity) {
+    val text = memo.body.trim().replace(MEMO_WHITESPACE, " ")
+    if (text.isBlank()) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
+            .testTag(homeQuoteMemoTag)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            Icons.Outlined.EditNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = "내 메모 · ${memoDay(memo.createdAt)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** 메모를 적은 날. 올해면 "12월 9일", 지난해 것이면 해를 붙입니다. */
+private fun memoDay(millis: Long): String {
+    val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now()
+    return when {
+        date == today -> "오늘"
+        date == today.minusDays(1) -> "어제"
+        date.year == today.year -> "${date.monthValue}월 ${date.dayOfMonth}일"
+        else -> "${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일"
+    }
+}
+
+private val MEMO_WHITESPACE = Regex("\\s+")
 
 @Composable
 private fun QuoteActions(

@@ -241,7 +241,7 @@ fun GrowthFeedbackScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "루틴·할 일·일기·글귀 기록을 AI에게 보내 잘한 점과 다음 걸음을 받아 옵니다.",
+                        text = "루틴·할 일·일기·글귀 기록과 그 기간에 글귀에 적은 메모를 AI에게 보내 잘한 점과 다음 걸음을 받아 옵니다.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
