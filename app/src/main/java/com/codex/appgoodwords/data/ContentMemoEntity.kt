@@ -33,3 +33,18 @@ data class ContentMemoEntity(
     val body: String,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+/** 글귀 메모를 화면에 맞게 추리는 셈. */
+object ContentMemos {
+    /**
+     * 글귀마다 가장 최근에 적은 메모 하나(글귀 id → 메모). 홈 글귀 카드가 한 줄로 보여 줍니다(사용자가 정함, 2026-12-11).
+     *
+     * **적은 날로 고릅니다.** 같은 시각이면 나중에 들어온 것(id가 큰 것)을 고릅니다. 비어 있는 메모는 건너뜁니다 —
+     * 빈 줄을 띄우느니 그 앞의 생각을 보여 주는 편이 낫습니다.
+     */
+    fun latestByItem(memos: List<ContentMemoEntity>): Map<Long, ContentMemoEntity> =
+        memos
+            .filter { it.body.isNotBlank() }
+            .groupBy { it.contentItemId }
+            .mapValues { (_, list) -> list.maxWith(compareBy<ContentMemoEntity>({ it.createdAt }, { it.id })) }
+}

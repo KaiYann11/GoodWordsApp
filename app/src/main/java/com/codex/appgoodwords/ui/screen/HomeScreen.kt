@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.DailyCoachState
 import com.codex.appgoodwords.data.DailyProgress
@@ -149,6 +150,8 @@ fun HomeScreen(
     quoteConfirmedToday: Boolean = false,
     /** 오늘 읽은 글귀 수(보관함 콤보와 같은 수). 글귀를 읽어 이정표에 닿으면 카드의 잔물결이 크게 번집니다. */
     quotesReadToday: Int = 0,
+    /** 글귀마다 가장 최근에 적은 메모(글귀 id → 메모). 글귀 카드 아래에 한 줄로 붙습니다. */
+    latestQuoteMemos: Map<Long, ContentMemoEntity> = emptyMap(),
     /** 읽음. 오늘의 걸음 "글귀 읽기"를 채웁니다. 다시 누르면 거둡니다. */
     onConfirmQuote: (ContentItemEntity) -> Unit = {},
     onNextQuote: () -> Unit = {},
@@ -307,6 +310,7 @@ fun HomeScreen(
                 pulseKey = quotePulse,
                 readToday = quotesReadToday,
                 onRotation = onQuoteRotation,
+                latestMemoOf = { latestQuoteMemos[it.id] },
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
         }

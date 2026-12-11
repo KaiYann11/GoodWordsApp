@@ -175,7 +175,9 @@ class GrowthFeedbackCoordinator(
         // 목표를 보내지 않으면 들인 시간도 읽지 않습니다.
         goalTimeLogs = if (includeGoals) database.goalTimeLogDao().getAll() else emptyList(),
         // 하루 돌아보기의 [어제와 견준 것]이 편 책의 수를 셉니다(하루 점수와 같은 셈).
-        readingLogs = if (period == ReportPeriod.DAILY) database.bookReadingLogDao().getAll() else emptyList()
+        readingLogs = if (period == ReportPeriod.DAILY) database.bookReadingLogDao().getAll() else emptyList(),
+        // 글귀에 적은 메모는 이 기간에 적은 것만 실립니다(사용자가 정함, 2026-12-11 — 하루 돌아보기는 그날 것만).
+        contentMemos = database.contentMemoDao().getAll()
     )
 
     companion object {

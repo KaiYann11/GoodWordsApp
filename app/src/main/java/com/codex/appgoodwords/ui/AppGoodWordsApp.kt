@@ -99,6 +99,7 @@ import com.codex.appgoodwords.data.AppUpdateInstaller
 import com.codex.appgoodwords.data.SyncBackup
 import com.codex.appgoodwords.data.ContentDraft
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentMemos
 import com.codex.appgoodwords.data.BookProgressCalculator
 import com.codex.appgoodwords.data.DailyCoachLine
 import com.codex.appgoodwords.data.DayMood
@@ -313,6 +314,8 @@ fun AppGoodWordsApp(
         RoutineStatsCalculator.buildAll(routines, routineChecks, LocalDate.now())
     }
     val contentMemos by viewModel.contentMemos.collectAsStateWithLifecycle()
+    // 홈 글귀 카드에 붙이는 가장 최근 메모(사용자가 정함, 2026-12-11). 글귀마다 하나, 가장 늦게 적은 것입니다.
+    val latestQuoteMemos = remember(contentMemos) { ContentMemos.latestByItem(contentMemos) }
     val recordLinks by viewModel.recordLinks.collectAsStateWithLifecycle()
     val happyDayDigest by viewModel.happyDayDigest.collectAsStateWithLifecycle()
     val scoreTrend by viewModel.scoreTrend.collectAsStateWithLifecycle()
@@ -1480,6 +1483,7 @@ fun AppGoodWordsApp(
                             quote = homeQuote,
                             quoteConfirmedToday = homeQuote?.item?.id?.let { it in confirmedTodayIds } == true,
                             quotesReadToday = confirmedTodayIds.size,
+                            latestQuoteMemos = latestQuoteMemos,
                             onConfirmQuote = { item -> confirmHomeQuote(item) },
                             onNextQuote = { viewModel.nextHomeQuote() },
                             onQuoteRotation = { item, rotation -> changeQuoteRotation(item, rotation) },

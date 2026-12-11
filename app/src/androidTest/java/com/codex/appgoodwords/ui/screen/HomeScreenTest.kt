@@ -27,6 +27,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.codex.appgoodwords.data.ContentItemEntity
+import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
 import com.codex.appgoodwords.data.DailyCoachState
 import com.codex.appgoodwords.data.DailyCoachTip
@@ -91,6 +92,45 @@ class HomeScreenTest {
         compose.onNodeWithText("— 어느 책").assertIsDisplayed()
         // 제목이 본문의 앞머리가 아니면 작게 얹습니다.
         compose.onNodeWithText("집중").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLatestMemoRidesUnderTheQuoteOnOneLine() {
+        // 사용자가 정함(2026-12-11): 홈 글귀 카드에 가장 최근 메모를 한 줄 보여 주기.
+        val memo = ContentMemoEntity(
+            id = 3L,
+            contentItemId = quoteItem.id,
+            contentTitle = quoteItem.title,
+            body = "오늘은 이 말이 유난히 아팠다.\n미뤄 둔 일부터 하자.",
+            createdAt = System.currentTimeMillis()
+        )
+        var opened: ContentItemEntity? = null
+        compose.setContent {
+            homeScreen(
+                quote = HomeQuote(item = quoteItem, hasCandidates = true),
+                latestQuoteMemos = mapOf(quoteItem.id to memo),
+                onOpenQuote = { opened = it }
+            )
+        }
+
+        compose.onNodeWithTag(homeQuoteMemoTag, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("내 메모 · 오늘", useUnmergedTree = true).assertIsDisplayed()
+        // 줄바꿈은 한 칸으로 이어 한 줄에 둡니다.
+        compose.onNodeWithText("오늘은 이 말이 유난히 아팠다. 미뤄 둔 일부터 하자.", useUnmergedTree = true).assertIsDisplayed()
+        // 메모 줄을 눌러도 글귀를 누른 것과 같이 상세가 열립니다.
+        compose.onNodeWithTag(homeQuoteMemoTag, useUnmergedTree = true).performClick()
+        assertEquals(quoteItem, opened)
+    }
+
+    @Test
+    fun aQuoteWithoutMemosHasNoMemoLine() {
+        val other = ContentMemoEntity(id = 4L, contentItemId = 99L, contentTitle = "다른 글귀", body = "다른 글귀의 메모")
+        compose.setContent {
+            homeScreen(quote = HomeQuote(item = quoteItem, hasCandidates = true), latestQuoteMemos = mapOf(99L to other))
+        }
+
+        compose.onNodeWithTag(homeQuoteMemoTag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("다른 글귀의 메모", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -590,6 +630,7 @@ class HomeScreenTest {
         quote: HomeQuote? = HomeQuote(item = null, hasCandidates = false),
         quoteConfirmedToday: Boolean = false,
         quotesReadToday: Int = 0,
+        latestQuoteMemos: Map<Long, ContentMemoEntity> = emptyMap(),
         onConfirmQuote: (ContentItemEntity) -> Unit = {},
         onNextQuote: () -> Unit = {},
         onSwipeQuote: (ContentItemEntity) -> Unit = {},
@@ -611,6 +652,7 @@ class HomeScreenTest {
             quote = quote,
             quoteConfirmedToday = quoteConfirmedToday,
             quotesReadToday = quotesReadToday,
+            latestQuoteMemos = latestQuoteMemos,
             onConfirmQuote = onConfirmQuote,
             onNextQuote = onNextQuote,
             onSwipeQuote = onSwipeQuote,

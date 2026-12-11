@@ -329,6 +329,81 @@ class GrowthPromptTest {
         assertEquals(LocalDate.of(2026, 7, 25), digest(period = ReportPeriod.MONTHLY, includeDiaryBody = false).from)
     }
 
+    @Test
+    fun theDailyLookBackCarriesOnlyTheMemosWrittenThatDay() {
+        // 사용자가 정함(2026-12-11): "하루돌아보기시 그날 작성된 메모만 보게".
+        val quote = ContentItemEntity(id = 70, syncId = "q-70", type = ContentType.QUOTE, title = "", body = "천천히 가도 멈추지만 않으면 된다")
+        val memos = listOf(
+            memo(1, quote, "어제 적은 생각", today.minusDays(1)),
+            memo(2, quote, "오늘 아침\n출근길에 다시 읽었다", today),
+            memo(3, quote, "   ", today)
+        )
+
+        val daily = digest(period = ReportPeriod.DAILY, items = listOf(quote), memos = memos, includeDiaryBody = false)
+
+        // 줄바꿈은 한 칸으로, 앞에 어느 글귀인지 붙습니다.
+        assertEquals(listOf("천천히 가도 멈추지만 않으면 된다: 오늘 아침 출근길에 다시 읽었다"), daily.memoLines)
+        val prompt = GrowthPrompt.userPrompt(daily)
+        assertTrue(prompt, prompt.contains("[글귀에 적은 메모 (이 기간에 적은 것, 글귀: 메모)]"))
+        assertFalse(prompt.contains("어제 적은 생각"))
+        // 한 주 돌아보기는 그 주에 적은 것을 적은 차례로 싣습니다.
+        assertEquals(
+            listOf("천천히 가도 멈추지만 않으면 된다: 어제 적은 생각", "천천히 가도 멈추지만 않으면 된다: 오늘 아침 출근길에 다시 읽었다"),
+            digest(period = ReportPeriod.WEEKLY, items = listOf(quote), memos = memos.reversed(), includeDiaryBody = false).memoLines
+        )
+        // 그날 적은 메모 하나만 있어도 돌아볼 것이 있습니다.
+        assertFalse(daily.isEmpty)
+        assertTrue(digest(period = ReportPeriod.DAILY, items = listOf(quote), memos = memos.take(1), includeDiaryBody = false).isEmpty)
+        assertTrue(GrowthPrompt.systemPrompt().contains("[글귀에 적은 메모]는"))
+    }
+
+    @Test
+    fun memosOnMyOwnRecordsStayHome() {
+        // 목표의 되새긴 기록은 일기만큼 사적이고, 개념의 AI 설명은 내 생각이 아닙니다. 글귀·링크·영상에 적은 것만 갑니다.
+        val link = ContentItemEntity(id = 71, syncId = "l-71", type = ContentType.LINK, title = "꾸준함에 대한 글", body = "https://example.com")
+        val goal = ContentItemEntity(id = 72, syncId = "g-72", type = ContentType.GOAL, title = "하프 마라톤 완주", body = "")
+        val concept = ContentItemEntity(id = 73, syncId = "c-73", type = ContentType.CONCEPT, title = "복리", body = "")
+        val memos = listOf(
+            memo(1, link, "나도 매일 10분부터", today),
+            memo(2, goal, "무릎이 아파 속상했다", today),
+            memo(3, concept, "AI 설명: 이자에 이자가 붙는 것", today),
+            // 글귀가 지워졌으면 어느 쪽인지 알 수 없어 싣지 않습니다.
+            ContentMemoEntity(id = 4, contentItemId = 999, contentTitle = "지운 글귀", body = "남은 메모", createdAt = millis(today))
+        )
+
+        val daily = digest(period = ReportPeriod.DAILY, items = listOf(link, goal, concept), memos = memos, includeDiaryBody = false, includeGoals = true)
+
+        assertEquals(listOf("꾸준함에 대한 글: 나도 매일 10분부터"), daily.memoLines)
+        val prompt = GrowthPrompt.userPrompt(daily)
+        assertFalse(prompt.contains("무릎이 아파"))
+        assertFalse(prompt.contains("이자에 이자가"))
+        assertFalse(prompt.contains("남은 메모"))
+    }
+
+    @Test
+    fun aLongMemoIsCutAndTheNewestThirtyAreKept() {
+        val quote = ContentItemEntity(id = 74, syncId = "q-74", type = ContentType.QUOTE, title = "가".repeat(60), body = "본문")
+        val long = memo(1, quote, "나".repeat(500), today)
+        val line = digest(period = ReportPeriod.DAILY, items = listOf(quote), memos = listOf(long), includeDiaryBody = false).memoLines.single()
+        assertEquals("가".repeat(40) + "…: " + "나".repeat(200), line)
+
+        val many = (1..35).map { memo(it.toLong(), quote, "생각 $it", today).copy(createdAt = millis(today) + it) }
+        val lines = digest(period = ReportPeriod.DAILY, items = listOf(quote), memos = many, includeDiaryBody = false).memoLines
+        assertEquals(30, lines.size)
+        assertTrue(lines.last().endsWith("생각 35"))
+        assertTrue(lines.first().endsWith("생각 6"))
+    }
+
+    private fun memo(id: Long, item: ContentItemEntity, body: String, on: LocalDate) = ContentMemoEntity(
+        id = id,
+        syncId = "memo-$id",
+        contentItemId = item.id,
+        contentItemSyncId = item.syncId,
+        contentTitle = item.title,
+        body = body,
+        createdAt = millis(on)
+    )
+
     private fun digest(
         period: ReportPeriod = ReportPeriod.WEEKLY,
         routines: List<RoutineEntity> = emptyList(),
@@ -339,7 +414,8 @@ class GrowthPromptTest {
         previous: GrowthReportEntity? = null,
         includeDiaryBody: Boolean,
         includeGoals: Boolean = false,
-        goalTimeLogs: List<GoalTimeLogEntity> = emptyList()
+        goalTimeLogs: List<GoalTimeLogEntity> = emptyList(),
+        memos: List<ContentMemoEntity> = emptyList()
     ) = GrowthPrompt.digest(
         period = period,
         today = today,
@@ -355,7 +431,8 @@ class GrowthPromptTest {
         previousReport = previous,
         includeGoals = includeGoals,
         zoneId = zone,
-        goalTimeLogs = goalTimeLogs
+        goalTimeLogs = goalTimeLogs,
+        contentMemos = memos
     )
 
     private fun millis(date: LocalDate): Long =
