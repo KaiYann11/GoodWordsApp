@@ -14,7 +14,13 @@ const appName = "오늘의 글귀";
 // 판정에도 반복이 들어갑니다. 29는 루틴의 요일·시각(2026-11-17), 28은 할 일의 사진(2026-11-15), 27은 행복한 순간·좋아하는 것과
 // 기록끼리 이은 줄(2026-11-12), 26은 목표에 들인 시간(2026-11-08), 25는 걸음 수·걷기(2026-11-07), 24는 같은 날 기분을 합쳐
 // 지우는 옛 앱과 가르려고 올렸습니다(2026-10-29).
-const schemaVersion = 31;
+// 32는 공부 노트의 핵심 카드(studyCards, 2026-12-11): 옛 앱은 받은 카드를 버린 채 통째로 올려 여기 카드까지 지울 수 있다.
+// 31은 글귀가 돌아오는 빈도(rotation, 2026-12-09).
+const schemaVersion = 32;
+/** 핵심 카드의 상자 수와 물음·답 길이. 앱 `StudyCards`와 같다. */
+const maxStudyCardBox = 5;
+const maxStudyCardQuestionLength = 200;
+const maxStudyCardAnswerLength = 500;
 /** 한 번에 남길 수 있는 들인 시간(분). 앱 `GoalTime.MAX_MINUTES`와 같다 — 타이머를 잊어도 하루를 넘겨 쌓이지 않게. */
 const maxGoalTimeMinutes = 24 * 60;
 /** 시간 기록에 적은 글(과정)의 길이 한도. 하루치 일기보다 길 까닭이 없다. */
@@ -125,6 +131,7 @@ const deletionEntityTypes = new Set([
   "WALK",
   "GOAL_TIME_LOG",
   "RECORD_LINK",
+  "STUDY_CARD",
 ]);
 
 const bookStatuses = new Set(["READING", "FINISHED"]);
@@ -430,6 +437,13 @@ async function routeContentMember(method, parts, request, response) {
           db.goalTimeLogs,
           db.goalTimeLogs.filter((log) => log.goalSyncId === goal.syncId).map((log) => log.id),
           "GOAL_TIME_LOG",
+        );
+        // 공부 노트면 핵심 카드도 같다(앱 AppRepository.deleteContent와 같게).
+        deleteWithTombstone(
+          db,
+          db.studyCards,
+          db.studyCards.filter((card) => card.noteSyncId === goal.syncId).map((card) => card.id),
+          "STUDY_CARD",
         );
       }
       return { deleted };
@@ -1653,6 +1667,7 @@ const revisionedCollections = [
   "walks",
   "goalTimeLogs",
   "recordLinks",
+  "studyCards",
 ];
 
 async function withDb(mutator) {
@@ -1741,6 +1756,7 @@ function emptyDb() {
     walks: [],
     goalTimeLogs: [],
     recordLinks: [],
+    studyCards: [],
   };
 }
 
@@ -1769,6 +1785,7 @@ function normalizeDb(db) {
     walks: normalizeList(db?.walks, normalizeWalk),
     goalTimeLogs: normalizeList(db?.goalTimeLogs, normalizeGoalTimeLog),
     recordLinks: normalizeList(db?.recordLinks, normalizeRecordLink),
+    studyCards: normalizeList(db?.studyCards, normalizeStudyCard),
   };
 }
 
@@ -1833,6 +1850,7 @@ function snapshot(db, since = 0, epoch = null) {
     walkCount: normalized.walks.length,
     goalTimeLogCount: normalized.goalTimeLogs.length,
     recordLinkCount: normalized.recordLinks.length,
+    studyCardCount: normalized.studyCards.length,
     settings: normalized.settings,
     settingsUpdatedAt: normalized.settingsUpdatedAt,
     items: only(sortDesc(normalized.items, "createdAt")),
@@ -1853,6 +1871,8 @@ function snapshot(db, since = 0, epoch = null) {
     walks: only(sortDesc(normalized.walks, "startedAt")),
     goalTimeLogs: only(sortDesc(normalized.goalTimeLogs, "loggedAt")),
     recordLinks: only(sortDesc(normalized.recordLinks, "createdAt")),
+    // 카드는 오름차순이다. 노트에 적은 차례가 카드의 차례다(앱 StudyCardDao와 같게).
+    studyCards: only([...normalized.studyCards].sort((a, b) => a.createdAt - b.createdAt || a.id - b.id)),
   };
 }
 
@@ -1884,6 +1904,7 @@ function mergeSnapshot(db, payload) {
     walks: payload?.walks,
     goalTimeLogs: payload?.goalTimeLogs,
     recordLinks: payload?.recordLinks,
+    studyCards: payload?.studyCards,
   });
   const current = normalizeDb(db);
 
@@ -1913,6 +1934,8 @@ function mergeSnapshot(db, payload) {
   db.walks = mergeMutable(current.walks, incoming.walks, deletedAt);
   db.goalTimeLogs = mergeMutable(current.goalTimeLogs, incoming.goalTimeLogs, deletedAt);
   db.recordLinks = mergeMutable(current.recordLinks, incoming.recordLinks, deletedAt);
+  // 상자와 다음 볼 날도 카드의 일부다. 나중에 누른 쪽이 어디까지 외웠는지다.
+  db.studyCards = mergeMutable(current.studyCards, incoming.studyCards, deletedAt);
   db.deletions = pruneDeletions(deletions);
 
   if (incoming.settingsUpdatedAt > current.settingsUpdatedAt) {
@@ -1973,6 +1996,11 @@ function deduplicate(db) {
       return !self;
     });
   const recordLinks = resolveDuplicates(repointedLinks, recordLinkFingerprint);
+  // 카드는 노트를 먼저 남은 노트로 옮긴 뒤에 견준다. 앱 SyncDeduplicator와 같은 차례여야 한다.
+  const studyCards = resolveDuplicates(
+    db.studyCards.map((card) => ({ ...card, noteSyncId: items.movedTo.get(card.noteSyncId) || card.noteSyncId })),
+    studyCardFingerprint,
+  );
 
   // 사라진 책을 가리키던 글귀는 남은 책으로 옮겨 붙인다. 안 옮기면 출처를 잃는다.
   // 목표에 이어 둔 루틴도 남은 루틴으로 옮긴다. 둘이 하나로 합쳐졌으면 한 번만 남긴다(앱 SyncDeduplicator와 같게).
@@ -2007,6 +2035,7 @@ function deduplicate(db) {
     goalSyncId: items.movedTo.get(log.goalSyncId) || log.goalSyncId,
   }));
   db.recordLinks = recordLinks.kept;
+  db.studyCards = studyCards.kept;
 
   // 합쳐서 사라진 쪽에 삭제 표식을 남긴다.
   // 전체를 주고받을 때는 결과만 보면 됐지만, 바뀐 것만 받는 기기는 사라졌다는 사실을 따로 들어야 한다.
@@ -2024,6 +2053,7 @@ function deduplicate(db) {
     [walks.movedTo, "WALK"],
     [goalTimeLogs.movedTo, "GOAL_TIME_LOG"],
     [recordLinks.movedTo, "RECORD_LINK"],
+    [studyCards.movedTo, "STUDY_CARD"],
     [new Map(selfLinks.map((syncId) => [syncId, syncId])), "RECORD_LINK"],
   ]) {
     for (const syncId of gone.keys()) {
@@ -2185,6 +2215,14 @@ function goalTimeLogFingerprint(log) {
 }
 
 /**
+ * 같은 노트에 같은 물음이면 같은 카드다(띄어쓰기·대소문자만 다른 것도). 앱 `SyncDeduplicator.studyCardFingerprint`와 같아야 한다.
+ */
+function studyCardFingerprint(card) {
+  const note = text(card.noteSyncId);
+  return note && text(card.question) ? `${note}|${norm(card.question)}` : "";
+}
+
+/**
  * 같은 두 기록을 잇는 줄이면 같은 줄이다. 줄에는 방향이 없어 두 끝을 글자 차례로 늘어놓는다.
  * 앱 `RecordLinks.fingerprint`와 같아야 한다(어긋나면 두 기기가 끝없이 서로를 고친다).
  */
@@ -2305,6 +2343,8 @@ function reindex(db) {
   db.goalTimeLogs = withStableIds(db.goalTimeLogs.filter((log) => itemIds.has(log.goalSyncId)));
   // 이은 줄은 양쪽 기록을 syncId로만 가리켜 번호만 보면 된다. 지운 기록을 가리키는 줄도 버리지 않는다 — 화면이 뺀다(앱과 같게).
   db.recordLinks = withStableIds(db.recordLinks);
+  // 핵심 카드는 그 노트 안에서만 보인다. 붙을 노트가 없으면 어디에도 그릴 수 없다(목표에 들인 시간과 같다).
+  db.studyCards = withStableIds(db.studyCards.filter((card) => itemIds.has(card.noteSyncId)));
 
   return db;
 }
@@ -2440,6 +2480,7 @@ function replaceSnapshot(db, payload) {
     ? payload.goalTimeLogs.map(normalizeGoalTimeLog).filter(Boolean)
     : [];
   db.recordLinks = Array.isArray(payload.recordLinks) ? payload.recordLinks.map(normalizeRecordLink).filter(Boolean) : [];
+  db.studyCards = Array.isArray(payload.studyCards) ? payload.studyCards.map(normalizeStudyCard).filter(Boolean) : [];
   return db;
 }
 
@@ -3436,6 +3477,32 @@ function normalizeRecordLink(link) {
     fromSyncId,
     toKind,
     toSyncId,
+    createdAt,
+  };
+}
+
+/**
+ * 공부 노트의 핵심 카드 한 장(사용자가 정함, 2026-12-11). 어느 노트의 것인지 모르거나 물음이 없으면 버린다
+ * (앱 `AppDataJson.toStudyCards`와 같게).
+ */
+function normalizeStudyCard(card) {
+  if (!card) return null;
+  const noteSyncId = text(card.noteSyncId);
+  const question = text(card.question).slice(0, maxStudyCardQuestionLength);
+  if (!noteSyncId || !question) return null;
+  const createdAt = integer(card.createdAt, nowMs());
+  const dueDate = text(card.dueDate);
+  return {
+    id: positiveInt(card.id),
+    syncId: syncId(card.syncId),
+    updatedAt: integer(card.updatedAt, createdAt),
+    noteSyncId,
+    question,
+    answer: (typeof card.answer === "string" ? card.answer : "").slice(0, maxStudyCardAnswerLength),
+    box: Math.min(maxStudyCardBox, Math.max(0, integer(card.box, 0))),
+    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : "",
+    reviewCount: Math.max(0, integer(card.reviewCount, 0)),
+    lastReviewedAt: Math.max(0, integer(card.lastReviewedAt, 0)),
     createdAt,
   };
 }

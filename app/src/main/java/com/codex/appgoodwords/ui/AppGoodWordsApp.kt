@@ -100,6 +100,8 @@ import com.codex.appgoodwords.data.SyncBackup
 import com.codex.appgoodwords.data.ContentDraft
 import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.ContentMemos
+import com.codex.appgoodwords.data.StudyCardDraft
+import com.codex.appgoodwords.data.StudyCards
 import com.codex.appgoodwords.data.BookProgressCalculator
 import com.codex.appgoodwords.data.DailyCoachLine
 import com.codex.appgoodwords.data.DayMood
@@ -149,6 +151,7 @@ import com.codex.appgoodwords.ui.screen.DailyCoachTalkScreen
 import com.codex.appgoodwords.ui.screen.DayCloseScreen
 import com.codex.appgoodwords.ui.screen.DaySummaryDialog
 import com.codex.appgoodwords.ui.screen.DetailScreen
+import com.codex.appgoodwords.ui.screen.StudyCardsHost
 import com.codex.appgoodwords.ui.screen.ClassifyInboxDialog
 import com.codex.appgoodwords.ui.screen.TextCollectionScreen
 import com.codex.appgoodwords.ui.screen.NotToDoScreen
@@ -317,6 +320,11 @@ fun AppGoodWordsApp(
     // 홈 글귀 카드에 붙이는 가장 최근 메모(사용자가 정함, 2026-12-11). 글귀마다 하나, 가장 늦게 적은 것입니다.
     val latestQuoteMemos = remember(contentMemos) { ContentMemos.latestByItem(contentMemos) }
     val recordLinks by viewModel.recordLinks.collectAsStateWithLifecycle()
+    val studyCards by viewModel.studyCards.collectAsStateWithLifecycle()
+    val studyToday by viewModel.studyToday.collectAsStateWithLifecycle()
+    val studyNotes = remember(allItems) {
+        allItems.filter { it.type == ContentType.CONCEPT }.associateBy { it.syncId }
+    }
     val happyDayDigest by viewModel.happyDayDigest.collectAsStateWithLifecycle()
     val scoreTrend by viewModel.scoreTrend.collectAsStateWithLifecycle()
     val todayScore by viewModel.todayScore.collectAsStateWithLifecycle()
@@ -441,6 +449,9 @@ fun AppGoodWordsApp(
     var classifyingItemId by rememberSaveable { mutableStateOf<Long?>(null) }
     var classifyingItem by remember { mutableStateOf(false) }
     var askingConceptId by remember { mutableStateOf<Long?>(null) }
+    // AI가 핵심 카드를 뽑는 중인 노트와, 받아 와서 고르기를 기다리는 후보(노트 id → 후보).
+    var extractingNoteId by remember { mutableStateOf<Long?>(null) }
+    var studyCandidates by remember { mutableStateOf<Pair<Long, List<StudyCardDraft>>?>(null) }
     var confirmFeedbackMessage by remember { mutableStateOf<String?>(null) }
     var confirmFeedbackToken by remember { mutableLongStateOf(0L) }
 
@@ -878,13 +889,44 @@ fun AppGoodWordsApp(
                     )
                 }
                 snackbarHostState.showSnackbar(
-                    if (moving) "AI 설명과 함께 개념으로 옮겼습니다." else "AI 설명을 새로 받았습니다."
+                    if (moving) "AI 설명과 함께 공부 칸으로 옮겼습니다." else "AI 설명을 새로 받았습니다."
                 )
             } else {
                 snackbarHostState.showSnackbar(
                     result.exceptionOrNull()?.message ?: "AI에게 의미를 묻지 못했습니다."
                 )
             }
+        }
+    }
+
+    /** 공부 노트를 AI에게 보내 핵심 카드 후보를 받아 옵니다. 받은 후보는 고르는 창으로 갑니다. */
+    fun extractStudyCards(noteId: Long) {
+        if (extractingNoteId != null) return
+        extractingNoteId = noteId
+        coroutineScope.launch {
+            val result = viewModel.extractStudyCards(noteId)
+            extractingNoteId = null
+            result
+                .onSuccess { drafts -> studyCandidates = noteId to drafts }
+                .onFailure { snackbarHostState.showSnackbar(it.message ?: "AI에게 핵심을 받아 오지 못했습니다.") }
+        }
+    }
+
+    fun addStudyCards(noteId: Long, drafts: List<StudyCardDraft>) {
+        coroutineScope.launch {
+            val result = viewModel.addStudyCards(noteId, drafts)
+            snackbarHostState.showSnackbar(
+                result.fold(
+                    onSuccess = { added ->
+                        when {
+                            added == 0 -> "같은 물음의 카드가 이미 있습니다."
+                            added < drafts.size -> "카드 ${added}장을 담았습니다. 같은 물음은 건너뛰었습니다."
+                            else -> "카드 ${added}장을 담았습니다."
+                        }
+                    },
+                    onFailure = { it.message ?: "카드를 담지 못했습니다." }
+                )
+            )
         }
     }
 
@@ -1185,7 +1227,7 @@ fun AppGoodWordsApp(
                             text = when {
                                 selectedItem != null -> selectedItem.title.ifBlank { "상세 보기" }
                                 destination.editingItemId != null -> "항목 수정"
-                                destination.newItemType == ContentType.CONCEPT -> "개념 적기"
+                                destination.newItemType == ContentType.CONCEPT -> "공부 노트 적기"
                                 destination.newItemType == ContentType.MEMO -> "메모 적기"
                                 // 이상향·목표·롤모델 중 무엇인지가 제목입니다.
                                 currentTab == AppTab.GOAL_DETAIL -> goalTracks
@@ -1398,6 +1440,36 @@ fun AppGoodWordsApp(
                         serverUrl = serverSyncSettings.serverUrl,
                         apiKey = serverSyncSettings.apiKey,
                         connectionsHost = connectionsHost,
+                        studyCards = if (selectedItem.type != ContentType.CONCEPT) null else StudyCardsHost(
+                            cards = studyCards.filter { it.noteSyncId == selectedItem.syncId },
+                            today = LocalDate.now(),
+                            explanationDraft = StudyCards.fromExplanation(selectedItem, contentMemos),
+                            extracting = extractingNoteId == selectedItem.id,
+                            candidates = studyCandidates?.takeIf { it.first == selectedItem.id }?.second,
+                            onAdd = { draft -> addStudyCards(selectedItem.id, listOf(draft)) },
+                            onUpdate = { card, draft ->
+                                coroutineScope.launch {
+                                    viewModel.updateStudyCard(card.id, draft.question, draft.answer).onFailure {
+                                        snackbarHostState.showSnackbar(it.message ?: "카드를 고치지 못했습니다.")
+                                    }
+                                }
+                            },
+                            onDelete = { card ->
+                                coroutineScope.launch {
+                                    val result = viewModel.deleteStudyCard(card.id)
+                                    snackbarHostState.showSnackbar(
+                                        if (result.isSuccess) "카드를 지웠습니다."
+                                        else result.exceptionOrNull()?.message ?: "카드를 지우지 못했습니다."
+                                    )
+                                }
+                            },
+                            onExtract = { extractStudyCards(selectedItem.id) },
+                            onAddCandidates = { picked ->
+                                studyCandidates = null
+                                addStudyCards(selectedItem.id, picked)
+                            },
+                            onDismissCandidates = { studyCandidates = null }
+                        ),
                         confirmedToday = selectedItem.id in confirmedTodayIds,
                         onEdit = { item ->
                             // 지난번 고치다 만 값 대신 지금 기록으로 엽니다(새 칸과 같은 까닭 — openFreshAddForm).
@@ -1493,6 +1565,16 @@ fun AppGoodWordsApp(
                             // 되고 싶은 나와 목표·롤모델 하나를 매일 마주칩니다. 누르면 그 기록으로.
                             goalLine = homeGoalLine,
                             onOpenGoal = { id -> pushRoute(goalRoute(id)) },
+                            studyToday = studyToday,
+                            studyNoteOf = { card -> studyNotes[card.noteSyncId] },
+                            onOpenStudyNote = { note -> openItemDetail(AppTab.HOME, note.id) },
+                            onReviewStudyCard = { card, knew ->
+                                coroutineScope.launch {
+                                    viewModel.reviewStudyCard(card, knew).onFailure {
+                                        snackbarHostState.showSnackbar(it.message ?: "카드를 넘기지 못했습니다.")
+                                    }
+                                }
+                            },
                             dailyLoop = dailyLoop,
                             // 걸음마다 그 화면으로 데려갑니다. 글귀 읽기는 홈 맨 위의 글귀로 올려 주므로 여기까지 오지 않습니다.
                             onOpenStep = { step ->
@@ -1687,6 +1769,7 @@ fun AppGoodWordsApp(
                                     items = allItems.filter { it.type == ContentType.CONCEPT },
                                     collectionType = ContentType.CONCEPT,
                                     contentMemos = contentMemos,
+                                    studyCards = studyCards,
                                     onOpenItem = { item -> openItemDetail(AppTab.LIBRARY, item.id) },
                                     askingConceptId = askingConceptId,
                                     // 직접 적어 둔 개념에도, 답이 아쉬운 개념에도 다시 물어봅니다.

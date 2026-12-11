@@ -91,7 +91,9 @@ fun DetailScreen(
     serverUrl: String = "",
     apiKey: String = "",
     /** 이어진 기록(기록 연결 2단계). 없으면 칸을 두지 않습니다. */
-    connectionsHost: RecordConnectionsHost? = null
+    connectionsHost: RecordConnectionsHost? = null,
+    /** 공부 노트의 핵심 카드 칸(사용자가 정함, 2026-12-11). 공부 노트가 아니면 null이라 칸을 두지 않습니다. */
+    studyCards: StudyCardsHost? = null
 ) {
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -340,9 +342,18 @@ fun DetailScreen(
             }
         }
 
+        // 공부 노트는 적은 것보다 거기서 뽑은 핵심이 먼저 손이 갑니다. 그래서 본문 바로 아래입니다.
+        studyCards?.let { host ->
+            item {
+                SectionCard(title = "핵심 카드 ${host.cards.size}") {
+                    StudyCardSectionBody(host)
+                }
+            }
+        }
+
         item {
             SectionCard(title = "빠른 작업") {
-                // 개념에서도 물어볼 수 있습니다. 직접 적어 둔 개념에는 아직 설명이 없고,
+                // 공부 노트(예전 이름 개념)에서도 물어볼 수 있습니다. 직접 적어 둔 노트에는 아직 설명이 없고,
                 // 받아 둔 설명이 아쉬울 때도 있습니다.
                 if (item.type == ContentType.INBOX || item.type == ContentType.CONCEPT) {
                     val hasExplanation = memos.any { ConceptExplanation.fromMemo(it.body) != null }
@@ -447,7 +458,7 @@ fun DetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(detailMemoFieldTag),
-                    label = { Text(if (item.type == ContentType.CONCEPT) "이 개념에 남길 메모" else "이 글귀에 남길 생각") },
+                    label = { Text(if (item.type == ContentType.CONCEPT) "이 노트에 남길 메모" else "이 글귀에 남길 생각") },
                     minLines = 2
                 )
                 Button(

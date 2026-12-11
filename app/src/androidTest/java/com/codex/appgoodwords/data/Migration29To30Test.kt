@@ -40,10 +40,10 @@ class Migration29To30Test {
             }
 
             val after = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_29_30)
+                .addMigrations(AppDatabase.MIGRATION_29_30, AppDatabase.MIGRATION_30_31)
                 .build()
             try {
-                assertEquals(30, after.openHelper.writableDatabase.version)
+                assertEquals(31, after.openHelper.writableDatabase.version)
                 // 쓰던 글귀가 그대로 있어야 합니다. 비었으면 통째로 지워진 것입니다. 이미 있던 글귀는 보통입니다.
                 val items = after.contentItemDao().getAll()
                 assertEquals(listOf(quote), items)

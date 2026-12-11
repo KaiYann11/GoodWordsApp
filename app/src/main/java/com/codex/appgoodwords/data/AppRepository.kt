@@ -31,7 +31,8 @@ class AppRepository(
     private val moodLogDao: MoodLogDao? = null,
     private val bookReadingLogDao: BookReadingLogDao? = null,
     private val goalTimeLogDao: GoalTimeLogDao? = null,
-    private val recordLinkDao: RecordLinkDao? = null
+    private val recordLinkDao: RecordLinkDao? = null,
+    private val studyCardDao: StudyCardDao? = null
 ) {
     /** 삭제 표식을 남긴다. 표식이 없으면 다른 기기에서 지운 항목이 되살아난다. */
     private suspend fun recordDeletion(syncId: String, entityType: SyncEntityType) {
@@ -162,6 +163,83 @@ class AppRepository(
         val removed = dao.deleteById(id)
         existing?.let { recordDeletion(it.syncId, SyncEntityType.GOAL_TIME_LOG) }
         return removed
+    }
+
+    fun observeStudyCards(): Flow<List<StudyCardEntity>> =
+        studyCardDao?.observeAll() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
+    suspend fun getStudyCards(noteId: Long): List<StudyCardEntity> {
+        val note = contentItemDao.getById(noteId) ?: return emptyList()
+        return studyCardDao?.getByNoteSyncId(note.syncId).orEmpty()
+    }
+
+    /**
+     * 공부 노트에 핵심 카드를 담습니다(사용자가 정함, 2026-12-11). 같은 노트에 같은 물음이 이미 있으면 그 카드는 건너뜁니다 —
+     * 동기화도 같은 물음을 한 장으로 합칩니다([SyncDeduplicator]).
+     *
+     * @return 실제로 담은 카드 수.
+     */
+    suspend fun addStudyCards(noteId: Long, drafts: List<StudyCardDraft>): Int {
+        val dao = studyCardDao ?: error("카드를 담을 수 없습니다.")
+        return database.withTransaction {
+            val note = contentItemDao.getById(noteId) ?: error("공부 노트를 찾을 수 없습니다.")
+            require(note.type == ContentType.CONCEPT) { "핵심 카드는 공부 노트에만 담습니다." }
+            val existing = dao.getByNoteSyncId(note.syncId).map { it.question }.toMutableList()
+            var added = 0
+            val base = System.currentTimeMillis()
+            drafts.forEach { draft ->
+                val question = draft.question.trim().take(StudyCards.QUESTION_LIMIT)
+                val answer = draft.answer.trim().take(StudyCards.ANSWER_LIMIT)
+                if (question.isBlank() || answer.isBlank()) return@forEach
+                if (existing.any { StudyCards.sameQuestion(it, question) }) return@forEach
+                existing += question
+                // 한꺼번에 담아도 고른 차례가 카드의 차례가 되게 1밀리초씩 띄웁니다.
+                val at = base + added
+                dao.insert(
+                    StudyCardEntity(
+                        noteSyncId = note.syncId,
+                        question = question,
+                        answer = answer,
+                        createdAt = at,
+                        updatedAt = at
+                    )
+                )
+                added++
+            }
+            added
+        }
+    }
+
+    /** 카드의 물음과 답을 고칩니다. 상자와 다음 볼 날은 그대로입니다 — 고쳐 썼다고 외운 것이 사라지지는 않습니다. */
+    suspend fun updateStudyCard(cardId: Long, question: String, answer: String) {
+        val dao = studyCardDao ?: error("카드를 고칠 수 없습니다.")
+        val q = question.trim().take(StudyCards.QUESTION_LIMIT)
+        val a = answer.trim().take(StudyCards.ANSWER_LIMIT)
+        require(q.isNotBlank()) { "물음을 적어 주세요." }
+        require(a.isNotBlank()) { "답을 적어 주세요." }
+        database.withTransaction {
+            val card = dao.getById(cardId) ?: error("카드를 찾을 수 없습니다.")
+            val others = dao.getByNoteSyncId(card.noteSyncId).filter { it.id != cardId }
+            require(others.none { StudyCards.sameQuestion(it.question, q) }) { "이 노트에 같은 물음이 이미 있습니다." }
+            dao.insert(card.copy(question = q, answer = a, updatedAt = maxOf(System.currentTimeMillis(), card.updatedAt + 1L)))
+        }
+    }
+
+    suspend fun deleteStudyCard(cardId: Long): Int {
+        val dao = studyCardDao ?: return 0
+        val existing = dao.getById(cardId)
+        val removed = dao.deleteById(cardId)
+        existing?.let { recordDeletion(it.syncId, SyncEntityType.STUDY_CARD) }
+        return removed
+    }
+
+    /** 알았다([knew])/헷갈렸다를 누릅니다. 다음 볼 날은 [StudyCards.review]가 정합니다. */
+    suspend fun reviewStudyCard(cardId: Long, knew: Boolean, now: Long = System.currentTimeMillis()): StudyCardEntity {
+        val dao = studyCardDao ?: error("카드를 찾을 수 없습니다.")
+        val card = dao.getById(cardId) ?: error("카드를 찾을 수 없습니다.")
+        val reviewed = StudyCards.review(card, knew, now)
+        dao.insert(reviewed)
+        return reviewed
     }
 
     fun observeRecordLinks(): Flow<List<RecordLinkEntity>> =
@@ -510,12 +588,18 @@ class AppRepository(
         val timeLogs = existing?.syncId?.takeIf { it.isNotBlank() }
             ?.let { goalTimeLogDao?.getByGoalSyncId(it) }
             .orEmpty()
+        // 공부 노트면 핵심 카드도 함께 지웁니다. 같은 까닭으로 표식을 남깁니다.
+        val cards = existing?.syncId?.takeIf { it.isNotBlank() }
+            ?.let { studyCardDao?.getByNoteSyncId(it) }
+            .orEmpty()
         contentItemDao.deleteById(id)
         memos.forEach { contentMemoDao.deleteById(it.id) }
         timeLogs.forEach { goalTimeLogDao?.deleteById(it.id) }
+        cards.forEach { studyCardDao?.deleteById(it.id) }
         existing?.let { recordDeletion(it.syncId, SyncEntityType.CONTENT_ITEM) }
         memos.forEach { recordDeletion(it.syncId, SyncEntityType.CONTENT_MEMO) }
         timeLogs.forEach { recordDeletion(it.syncId, SyncEntityType.GOAL_TIME_LOG) }
+        cards.forEach { recordDeletion(it.syncId, SyncEntityType.STUDY_CARD) }
     }
 
     /**

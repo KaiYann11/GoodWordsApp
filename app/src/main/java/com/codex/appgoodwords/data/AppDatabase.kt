@@ -24,9 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StepCountEntity::class,
         WalkEntity::class,
         GoalTimeLogEntity::class,
-        RecordLinkEntity::class
+        RecordLinkEntity::class,
+        StudyCardEntity::class
     ],
-    version = 30,
+    version = 31,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -48,8 +49,36 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun walkDao(): WalkDao
     abstract fun goalTimeLogDao(): GoalTimeLogDao
     abstract fun recordLinkDao(): RecordLinkDao
+    abstract fun studyCardDao(): StudyCardDao
 
     companion object {
+        /**
+         * 공부 노트의 핵심 카드를 담을 자리를 만듭니다(사용자가 정함, 2026-12-11). 기존 표는 건드리지 않습니다.
+         *
+         * 옮겨 올 것이 없습니다 — 이제부터 쌓습니다. 칸·인덱스 이름은 [StudyCardEntity]와 정확히 같아야 합니다.
+         */
+        val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS study_cards (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "syncId TEXT NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL, " +
+                        "noteSyncId TEXT NOT NULL, " +
+                        "question TEXT NOT NULL, " +
+                        "answer TEXT NOT NULL, " +
+                        "box INTEGER NOT NULL, " +
+                        "dueDate TEXT NOT NULL, " +
+                        "reviewCount INTEGER NOT NULL, " +
+                        "lastReviewedAt INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL" +
+                        ")"
+                )
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_study_cards_syncId ON study_cards (syncId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_study_cards_noteSyncId ON study_cards (noteSyncId)")
+            }
+        }
+
         /**
          * 글귀가 돌아오는 빈도를 더합니다(사용자가 정함, 2026-12-09 — 더 자주·덜 자주·그만 보기). 다른 표는 건드리지 않습니다.
          *

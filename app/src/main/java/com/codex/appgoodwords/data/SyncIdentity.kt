@@ -32,7 +32,8 @@ enum class SyncEntityType {
     STEP_COUNT,
     WALK,
     GOAL_TIME_LOG,
-    RECORD_LINK;
+    RECORD_LINK,
+    STUDY_CARD;
 
     companion object {
         fun fromNameOrNull(value: String?): SyncEntityType? =

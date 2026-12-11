@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   이미 있어서, 지워 두지 않으면 ALTER가 "칸이 이미 있다"로 깨집니다. 표를 새로 짓는 것은 `IF NOT EXISTS`라 적지 않습니다.
  */
 internal object MigrationChain {
-    const val LATEST = 30
+    const val LATEST = 31
 
     private val all: List<Migration> = listOf(
         AppDatabase.MIGRATION_17_18,
@@ -30,7 +30,8 @@ internal object MigrationChain {
         AppDatabase.MIGRATION_26_27,
         AppDatabase.MIGRATION_27_28,
         AppDatabase.MIGRATION_28_29,
-        AppDatabase.MIGRATION_29_30
+        AppDatabase.MIGRATION_29_30,
+        AppDatabase.MIGRATION_30_31
     )
 
     /** 판(그 판으로 올리는 마이그레이션) → 그때 더한 칸(표, 칸). */

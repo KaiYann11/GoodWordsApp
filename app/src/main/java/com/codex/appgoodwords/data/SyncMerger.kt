@@ -145,6 +145,14 @@ object SyncMerger {
                 deletedAtBySyncId = deletedAtBySyncId,
                 syncId = { it.syncId },
                 updatedAt = { it.updatedAt }
+            ),
+            // 상자와 다음 볼 날도 카드의 일부입니다. 나중에 누른 쪽이 어디까지 외웠는지입니다.
+            studyCards = mergeMutable(
+                local = local.studyCards,
+                remote = remote.studyCards,
+                deletedAtBySyncId = deletedAtBySyncId,
+                syncId = { it.syncId },
+                updatedAt = { it.updatedAt }
             )
         )
     }

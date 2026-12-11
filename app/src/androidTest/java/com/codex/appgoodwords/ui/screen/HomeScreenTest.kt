@@ -38,6 +38,8 @@ import com.codex.appgoodwords.data.FeedbackNote
 import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.StatsCalculator
 import com.codex.appgoodwords.data.StatsSummary
+import com.codex.appgoodwords.data.StudyCardEntity
+import com.codex.appgoodwords.data.StudyCards
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +133,55 @@ class HomeScreenTest {
 
         compose.onNodeWithTag(homeQuoteMemoTag, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("다른 글귀의 메모", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStudyCardAsksBeforeItAnswers() {
+        // 사용자가 정함(2026-12-11): 앞면은 물음만, 답 보기를 눌러야 답과 헷갈렸다/알았다가 나옵니다.
+        val note = ContentItemEntity(id = 40L, syncId = "note-1", type = ContentType.CONCEPT, title = "TCP 연결", body = "공부한 것")
+        val card = StudyCardEntity(id = 5L, syncId = "card-1", noteSyncId = "note-1", question = "연결 수립 단계는?", answer = "SYN → SYN-ACK → ACK")
+        val reviews = mutableListOf<Pair<StudyCardEntity, Boolean>>()
+        var opened: ContentItemEntity? = null
+        compose.setContent {
+            homeScreen(
+                studyToday = StudyCards.Today(queue = listOf(card, card.copy(id = 6L, syncId = "card-2")), reviewedToday = 0),
+                studyNoteOf = { note },
+                onOpenStudyNote = { opened = it },
+                onReviewStudyCard = { c, knew -> reviews += c to knew }
+            )
+        }
+
+        compose.onNodeWithTag(homeListTag).performScrollToNode(hasTestTag(homeStudyCardTag))
+        compose.onNodeWithText("오늘 2장 남음").assertIsDisplayed()
+        compose.onNodeWithText("연결 수립 단계는?").assertIsDisplayed()
+        compose.onNodeWithTag(homeStudyAnswerTag).assertDoesNotExist()
+        compose.onNodeWithTag(homeStudyKnewTag).assertDoesNotExist()
+
+        compose.onNodeWithTag(homeStudyRevealTag).performClick()
+        compose.onNodeWithTag(homeListTag).performScrollToNode(hasTestTag(homeStudyKnewTag))
+        compose.onNodeWithText("SYN → SYN-ACK → ACK").assertIsDisplayed()
+        compose.onNodeWithTag(homeStudyKnewTag).performClick()
+        // 다음 카드가 오기 전에 한 번 더 눌러도 두 번 넘기지 않습니다.
+        compose.onNodeWithTag(homeStudyKnewTag).performClick()
+        assertEquals(listOf(card to true), reviews)
+
+        compose.onNodeWithTag(homeStudyNoteTag).performClick()
+        assertEquals(note, opened)
+    }
+
+    @Test
+    fun noCardsToSeeMeansNoStudyCardAndAFinishedDayLeavesOneLine() {
+        var today by mutableStateOf(StudyCards.Today(emptyList(), reviewedToday = 0))
+        compose.setContent { homeScreen(studyToday = today) }
+
+        compose.onNodeWithTag(homeListTag).performScrollToNode(hasTestTag(todayMoodCardTag))
+        compose.onNodeWithTag(homeStudyCardTag).assertDoesNotExist()
+        compose.onNodeWithTag(homeStudyDoneTag).assertDoesNotExist()
+
+        today = StudyCards.Today(emptyList(), reviewedToday = 3)
+        compose.onNodeWithTag(homeListTag).performScrollToNode(hasTestTag(homeStudyDoneTag))
+        compose.onNodeWithText("오늘 공부 카드 3장을 다 봤습니다.").assertIsDisplayed()
+        compose.onNodeWithTag(homeStudyCardTag).assertDoesNotExist()
     }
 
     @Test
@@ -631,6 +682,10 @@ class HomeScreenTest {
         quoteConfirmedToday: Boolean = false,
         quotesReadToday: Int = 0,
         latestQuoteMemos: Map<Long, ContentMemoEntity> = emptyMap(),
+        studyToday: StudyCards.Today = StudyCards.Today(emptyList(), 0),
+        studyNoteOf: (StudyCardEntity) -> ContentItemEntity? = { null },
+        onOpenStudyNote: (ContentItemEntity) -> Unit = {},
+        onReviewStudyCard: (StudyCardEntity, Boolean) -> Unit = { _, _ -> },
         onConfirmQuote: (ContentItemEntity) -> Unit = {},
         onNextQuote: () -> Unit = {},
         onSwipeQuote: (ContentItemEntity) -> Unit = {},
@@ -653,6 +708,10 @@ class HomeScreenTest {
             quoteConfirmedToday = quoteConfirmedToday,
             quotesReadToday = quotesReadToday,
             latestQuoteMemos = latestQuoteMemos,
+            studyToday = studyToday,
+            studyNoteOf = studyNoteOf,
+            onOpenStudyNote = onOpenStudyNote,
+            onReviewStudyCard = onReviewStudyCard,
             onConfirmQuote = onConfirmQuote,
             onNextQuote = onNextQuote,
             onSwipeQuote = onSwipeQuote,
