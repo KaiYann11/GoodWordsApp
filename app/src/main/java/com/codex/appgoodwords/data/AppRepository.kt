@@ -1365,6 +1365,30 @@ class AppRepository(
         }
     }
 
+    /**
+     * 메모에서 고른 문장을 새 글귀로 담고 메모와 이은 줄로 잇습니다(사용자가 정함, 2026-12-14).
+     *
+     * 메모는 그대로 둡니다 — 종류를 바꾸면 메모 칸에서 사라지고, 내가 쓴 글 전체가 남의 좋은 말처럼 돌아옵니다.
+     * 지은이는 비워 둡니다(사용자가 정함). 제목은 메모 제목이라 홈 카드에서 어디서 왔는지 머리로 보입니다.
+     * 같은 글귀가 이미 보관함의 글귀에 있으면 담지 않습니다 — 메모 자신과는 견주지 않습니다(통째로 고르면 늘 같으니까요).
+     *
+     * @return 새 글귀.
+     */
+    suspend fun quoteFromMemo(memoId: Long, body: String, author: String = ""): ContentItemEntity = database.withTransaction {
+        val memo = contentItemDao.getById(memoId) ?: error("메모를 찾을 수 없습니다.")
+        require(memo.type == ContentType.MEMO) { "메모에서만 글귀를 뽑습니다." }
+        val text = body.trim()
+        require(text.isNotBlank()) { "글귀로 담을 문장을 골라 주세요." }
+        val quotes = contentItemDao.getAll().filter { it.type == ContentType.QUOTE }
+        check(!SuggestedQuotes.isOwned(text, quotes)) { SuggestedQuotes.OWNED_MESSAGE }
+        val id = saveContentRecord(
+            ContentDraft(type = ContentType.QUOTE, title = memo.title.ifBlank { text.take(40) }, body = text, author = author)
+        )
+        val quote = requireNotNull(contentItemDao.getById(id))
+        if (recordLinkDao != null) linkRecords(RecordRef.of(memo), RecordRef.of(quote))
+        quote
+    }
+
     suspend fun extractQuoteFromBook(bookId: Long, body: String, page: Int, advanceProgress: Boolean = true): ContentItemEntity {
         val dao = bookDao ?: error("책을 찾을 수 없습니다.")
         val book = dao.getById(bookId) ?: error("책을 찾을 수 없습니다.")
