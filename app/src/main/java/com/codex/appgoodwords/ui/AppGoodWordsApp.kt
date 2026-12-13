@@ -1523,6 +1523,16 @@ fun AppGoodWordsApp(
                                 )
                             }
                         },
+                        // 메모에서만(사용자가 정함, 2026-12-14). 메모는 그대로, 새 글귀는 이은 줄로 메모와 이어집니다.
+                        onMakeQuote = if (selectedItem.type == ContentType.MEMO) { text ->
+                            coroutineScope.launch {
+                                val result = viewModel.makeQuoteFromMemo(selectedItem.id, text)
+                                snackbarHostState.showSnackbar(
+                                    if (result.isSuccess) "글귀로 담았습니다. 이 메모와 이어져 있습니다."
+                                    else result.exceptionOrNull()?.message ?: "글귀로 담지 못했습니다."
+                                )
+                            }
+                        } else null,
                         onDelete = { item ->
                             coroutineScope.launch {
                                 val result = viewModel.deleteContent(item.id)

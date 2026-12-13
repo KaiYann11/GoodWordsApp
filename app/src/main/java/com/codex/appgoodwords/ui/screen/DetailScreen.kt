@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -82,6 +83,11 @@ fun DetailScreen(
     onMakeRoutine: (String) -> Unit = {},
     /** 이 글귀를 할 일 하나로 옮깁니다. */
     onMakeTodo: (String) -> Unit = {},
+    /**
+     * 메모에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 메모일 때만 넘기고, null이면 "글귀로" 단추가 없습니다.
+     * 본문이 비어 고를 문장이 없는 메모(사진 메모)에도 두지 않습니다.
+     */
+    onMakeQuote: ((String) -> Unit)? = null,
     onClassify: () -> Unit = {},
     onAiSort: (() -> Unit)? = null,
     aiSortBadge: String? = null,
@@ -100,6 +106,10 @@ fun DetailScreen(
     // 크게 보는 사진의 차례. null이면 닫혀 있습니다.
     var viewerIndex by remember(item.id) { mutableStateOf<Int?>(null) }
     var practiceKind by remember { mutableStateOf<PracticeKind?>(null) }
+    var quoting by remember(item.id) { mutableStateOf(false) }
+    val quoteFromMemo = onMakeQuote?.takeIf { item.body.isNotBlank() }
+    // 단추 셋이 한 줄에 들도록 안쪽 여백을 줄입니다(기본 24dp면 작은 화면에서 "루틴으로"가 두 줄이 됩니다).
+    val practicePadding = if (quoteFromMemo != null) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding
     var memoText by rememberSaveable(item.id) { mutableStateOf("") }
     val sortedMemos = remember(memos) { memos.sortedByDescending { it.createdAt } }
 
@@ -494,7 +504,8 @@ fun DetailScreen(
             // 있는데 그 사이를 잇는 길이 AI 추천에만 있었습니다.
             SectionCard(title = "실천으로 옮기기") {
                 Text(
-                    text = "마음에 남은 글귀를 루틴이나 할 일로 만들어 둡니다.",
+                    text = if (quoteFromMemo != null) "루틴이나 할 일로 만들거나, 마음에 남은 문장을 골라 글귀로 담습니다."
+                    else "마음에 남은 글귀를 루틴이나 할 일로 만들어 둡니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -533,7 +544,8 @@ fun DetailScreen(
                         onClick = { practiceKind = PracticeKind.ROUTINE },
                         modifier = Modifier
                             .weight(1f)
-                            .testTag(detailMakeRoutineTag)
+                            .testTag(detailMakeRoutineTag),
+                        contentPadding = practicePadding
                     ) {
                         Text("루틴으로")
                     }
@@ -541,9 +553,21 @@ fun DetailScreen(
                         onClick = { practiceKind = PracticeKind.TODO },
                         modifier = Modifier
                             .weight(1f)
-                            .testTag(detailMakeTodoTag)
+                            .testTag(detailMakeTodoTag),
+                        contentPadding = practicePadding
                     ) {
                         Text("할 일로")
+                    }
+                    if (quoteFromMemo != null) {
+                        OutlinedButton(
+                            onClick = { quoting = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(detailMakeQuoteTag),
+                            contentPadding = practicePadding
+                        ) {
+                            Text("글귀로")
+                        }
                     }
                 }
             }
@@ -554,6 +578,17 @@ fun DetailScreen(
                 RecordConnectionsPanel(ref = RecordRef.of(item), host = host)
             }
         }
+    }
+
+    if (quoting && quoteFromMemo != null) {
+        MemoQuoteDialog(
+            body = item.body,
+            onDismiss = { quoting = false },
+            onSave = { text ->
+                quoting = false
+                quoteFromMemo(text)
+            }
+        )
     }
 
     practiceKind?.let { kind ->

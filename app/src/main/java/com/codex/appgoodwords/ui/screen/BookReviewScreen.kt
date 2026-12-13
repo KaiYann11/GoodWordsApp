@@ -348,13 +348,14 @@ private fun QuoteCandidates(candidates: List<QuoteCandidate>, saved: Set<String>
     }
 }
 
-/** 문장으로 나눈 독후감. 문장을 누르면 골라지고, 고른 문장은 빛깔과 왼쪽 막대로 보입니다. */
+/** 문장으로 나눈 독후감(메모에서 글귀 뽑기도 씁니다). 문장을 누르면 골라지고, 고른 문장은 빛깔과 왼쪽 막대로 보입니다. */
 @Composable
-private fun PickSentences(
+internal fun PickSentences(
     pieces: List<ReviewPiece>,
     picked: Set<Int>,
     onToggle: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tagOf: (Int) -> String = ::bookReviewSentenceTag
 ) {
     val accent = MaterialTheme.colorScheme.primary
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -381,7 +382,7 @@ private fun PickSentences(
                                 if (on) drawRect(color = accent, size = Size(4.dp.toPx(), size.height))
                             }
                             .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(sentence.index) })
-                            .testTag(bookReviewSentenceTag(sentence.index))
+                            .testTag(tagOf(sentence.index))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }

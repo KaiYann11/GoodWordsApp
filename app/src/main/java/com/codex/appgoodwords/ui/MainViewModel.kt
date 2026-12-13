@@ -1992,6 +1992,11 @@ class MainViewModel(
             )
         }
 
+    /** 메모에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 메모는 그대로이고 이은 줄로 이어집니다. */
+    suspend fun makeQuoteFromMemo(memoId: Long, body: String): Result<ContentItemEntity> = runCatching {
+        container.repository.quoteFromMemo(memoId, body)
+    }
+
     /** 글귀를 오늘 할 일로 옮깁니다. 날짜는 할 일 화면에서 바꿉니다. */
     suspend fun makeTodoFromQuote(title: String): Result<Unit> = runCatching {
         val trimmed = title.trim()
