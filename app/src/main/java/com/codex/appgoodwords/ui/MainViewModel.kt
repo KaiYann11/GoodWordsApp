@@ -24,7 +24,9 @@ import com.codex.appgoodwords.data.AppUpdateJson
 import com.codex.appgoodwords.data.AppUpdatePending
 import com.codex.appgoodwords.data.AppUpdateState
 import com.codex.appgoodwords.data.AppImportResult
+import com.codex.appgoodwords.data.AttachmentCheckResult
 import com.codex.appgoodwords.data.AttachmentGallery
+import com.codex.appgoodwords.data.AttachmentProber
 import com.codex.appgoodwords.data.BookDraft
 import com.codex.appgoodwords.data.BookEntity
 import com.codex.appgoodwords.data.BookReadingLogEntity
@@ -1992,9 +1994,23 @@ class MainViewModel(
             )
         }
 
-    /** 메모에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 메모는 그대로이고 이은 줄로 이어집니다. */
-    suspend fun makeQuoteFromMemo(memoId: Long, body: String): Result<ContentItemEntity> = runCatching {
-        container.repository.quoteFromMemo(memoId, body)
+    /**
+     * 설정 → 사진 점검(사용자가 정함, 2026-12-14). 붙여 둔 사진·영상·소리를 모두 열어 보고, 열리지 않는 것과 까닭을 돌려줍니다.
+     * 파일을 받거나 고치지 않습니다.
+     */
+    suspend fun checkAttachments(): Result<AttachmentCheckResult> = runCatching {
+        val database = container.database
+        val shots = AttachmentGallery.collect(
+            diaries = database.diaryDao().getAll(),
+            items = database.contentItemDao().getAll(),
+            todos = database.todoDao().getAll()
+        )
+        AttachmentProber(container.appContext).check(shots, container.settingsStore.serverSyncSettingsFlow.first())
+    }
+
+    /** 메모·아이디어·공부 노트에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 노트는 그대로이고 이은 줄로 이어집니다. */
+    suspend fun makeQuoteFromNote(noteId: Long, body: String): Result<ContentItemEntity> = runCatching {
+        container.repository.quoteFromNote(noteId, body)
     }
 
     /** 글귀를 오늘 할 일로 옮깁니다. 날짜는 할 일 화면에서 바꿉니다. */

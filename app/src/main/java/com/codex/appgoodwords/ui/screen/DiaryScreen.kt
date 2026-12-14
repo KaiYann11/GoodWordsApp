@@ -57,7 +57,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.codex.appgoodwords.data.DiaryAnswers
 import com.codex.appgoodwords.data.DiaryDraft
 import com.codex.appgoodwords.data.DiaryEntity
@@ -330,6 +329,8 @@ fun DiaryScreen(
     editing?.takeIf { it.id == 0L || !needsUnlock }?.let { draft ->
         DiaryEditDialog(
             draft = draft,
+            serverUrl = serverUrl,
+            apiKey = apiKey,
             onDismiss = { editing = null },
             onSave = {
                 onSaveDiary(it)
@@ -400,25 +401,13 @@ internal fun AttachmentThumbnails(
                     size = size,
                     onClick = onOpenVideo?.let { open -> { open(index - imageUris.size) } }
                 )
-            } else if (model == null) {
-                // 서버 주소를 안 넣은 채 다른 기기에서 붙인 첨부를 받으면 여기로 옵니다.
-                Box(
-                    modifier = Modifier
-                        .size(size)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "서버 연결 필요",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             } else {
-                // 미리보기는 잘라서 보여 주므로 눌러서 전체를 볼 수 있어야 합니다.
-                AsyncImage(
+                // 미리보기는 잘라서 보여 주므로 눌러서 전체를 볼 수 있어야 합니다. 열리지 않으면 칸에 까닭을 띄우고,
+                // 눌러서 크게 보면 무엇을 하면 되는지까지 나옵니다(2026-12-14).
+                AttachmentImage(
+                    uri = uri,
                     model = model,
+                    serverUrl = serverUrl,
                     imageLoader = imageLoader,
                     contentDescription = "붙여 둔 사진, 눌러서 크게 보기",
                     contentScale = ContentScale.Crop,
@@ -474,6 +463,8 @@ private fun attachmentSummary(diary: DiaryEntity): String = buildList {
 @Composable
 private fun DiaryEditDialog(
     draft: DiaryDraft,
+    serverUrl: String,
+    apiKey: String,
     onDismiss: () -> Unit,
     onSave: (DiaryDraft) -> Unit
 ) {
@@ -629,6 +620,15 @@ private fun DiaryEditDialog(
                     if (current.videoUris.isNotEmpty()) add("동영상 ${current.videoUris.size}")
                     if (current.audioUris.isNotEmpty()) add("음성 ${current.audioUris.size}")
                 }.joinToString(" · ")
+                // 붙인 사진을 한 장씩 봅니다(2026-12-14). 예전에는 "사진 3"이라는 수만 있어, 원본이 지워져 열리지 않는 한 장만
+                // 빼거나 바꿀 수 없고 "첨부 비우기"로 모두 버려야 했습니다.
+                PickedPhotos(
+                    images = current.imageUris,
+                    onChange = { current = current.copy(imageUris = it) },
+                    enabled = true,
+                    serverUrl = serverUrl,
+                    apiKey = apiKey
+                )
                 if (summary.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

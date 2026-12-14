@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.SubcomposeAsyncImage
 
 internal const val attachmentViewerTag = "attachment_viewer"
 internal const val attachmentViewerPageTag = "attachment_viewer_page"
@@ -118,32 +117,16 @@ private fun AttachmentPage(
             .testTag(attachmentViewerPageTag),
         contentAlignment = Alignment.Center
     ) {
-        if (model == null) {
-            // 서버 주소를 안 넣은 채 다른 기기에서 붙인 첨부를 받으면 여기로 옵니다.
-            Text(
-                text = "서버에 연결해야 볼 수 있는 사진입니다.",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White
-            )
-        } else {
-            SubcomposeAsyncImage(
-                model = model,
-                imageLoader = imageLoader,
-                contentDescription = "붙여 둔 사진",
-                modifier = Modifier.fillMaxSize(),
-                // 자르지 않습니다. 전체를 보려고 연 화면입니다.
-                contentScale = ContentScale.Fit,
-                error = {
-                    Text(
-                        text = "사진을 불러오지 못했습니다.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White
-                    )
-                }
-            )
-        }
+        // 자르지 않습니다. 전체를 보려고 연 화면입니다. 열지 못하면 까닭과 할 일을 적어 둡니다(2026-12-14).
+        AttachmentImage(
+            uri = uri,
+            model = model,
+            serverUrl = serverUrl,
+            imageLoader = imageLoader,
+            contentDescription = "붙여 둔 사진",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+            detailed = true
+        )
     }
 }

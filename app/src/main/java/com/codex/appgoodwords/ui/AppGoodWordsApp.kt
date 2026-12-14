@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.codex.appgoodwords.ui.screen.rememberHaptics
+import com.codex.appgoodwords.data.AttachmentShot
 import com.codex.appgoodwords.data.SuggestedQuotes
 import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.ui.screen.animationsEnabled
@@ -109,6 +110,7 @@ import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.HealthConnection
 import com.codex.appgoodwords.data.HealthSteps
 import com.codex.appgoodwords.data.ContentType
+import com.codex.appgoodwords.data.NoteQuoteSources
 import com.codex.appgoodwords.data.ExposureEventEntity
 import com.codex.appgoodwords.data.ExposureEventType
 import com.codex.appgoodwords.data.ExposureTrigger
@@ -822,6 +824,15 @@ fun AppGoodWordsApp(
         pushRoute(detailRoute(tab, itemId))
     }
 
+    /** 첨부가 붙어 있던 기록으로 데려갑니다(사진 모아 보기, 설정 → 사진 점검). */
+    fun openAttachmentSource(tab: AppTab, shot: AttachmentShot) {
+        when (shot.source) {
+            SearchKind.QUOTE -> openItemDetail(tab, shot.sourceId)
+            SearchKind.HAPPY_MOMENT, SearchKind.LIKE -> pushRoute(happyRoute(shot.sourceId))
+            else -> pushRoute(focusRoute(shot.source, shot.sourceId))
+        }
+    }
+
     /** 이어진 기록을 그 기록이 사는 화면으로 엽니다. 보관함 기록은 종류에 따라 행복·목표·상세 화면입니다. */
     fun openLinked(record: LinkedRecord) {
         when (RecordKind.fromNameOrNull(record.ref.kind)) {
@@ -1523,12 +1534,12 @@ fun AppGoodWordsApp(
                                 )
                             }
                         },
-                        // 메모에서만(사용자가 정함, 2026-12-14). 메모는 그대로, 새 글귀는 이은 줄로 메모와 이어집니다.
-                        onMakeQuote = if (selectedItem.type == ContentType.MEMO) { text ->
+                        // 메모·아이디어·공부 노트에서(사용자가 정함, 2026-12-14). 노트는 그대로, 새 글귀는 이은 줄로 노트와 이어집니다.
+                        onMakeQuote = if (NoteQuoteSources.accepts(selectedItem.type)) { text ->
                             coroutineScope.launch {
-                                val result = viewModel.makeQuoteFromMemo(selectedItem.id, text)
+                                val result = viewModel.makeQuoteFromNote(selectedItem.id, text)
                                 snackbarHostState.showSnackbar(
-                                    if (result.isSuccess) "글귀로 담았습니다. 이 메모와 이어져 있습니다."
+                                    if (result.isSuccess) NoteQuoteSources.savedMessage(selectedItem.type)
                                     else result.exceptionOrNull()?.message ?: "글귀로 담지 못했습니다."
                                 )
                             }
@@ -2643,13 +2654,7 @@ fun AppGoodWordsApp(
                             apiKey = serverSyncSettings.apiKey,
                             // 누른 사진이 붙어 있던 기록으로 데려갑니다. 어디에 있던 것인지
                             // 알려만 주면 사용자가 다시 찾아 들어가야 합니다.
-                            onOpenSource = { shot ->
-                                when (shot.source) {
-                                    SearchKind.QUOTE -> openItemDetail(AppTab.GALLERY, shot.sourceId)
-                                    SearchKind.HAPPY_MOMENT, SearchKind.LIKE -> pushRoute(happyRoute(shot.sourceId))
-                                    else -> pushRoute(focusRoute(shot.source, shot.sourceId))
-                                }
-                            }
+                            onOpenSource = { shot -> openAttachmentSource(AppTab.GALLERY, shot) }
                         )
 
                         AppTab.ADD -> AddContentScreen(
@@ -2737,6 +2742,9 @@ fun AppGoodWordsApp(
                             modifier = Modifier.padding(innerPadding),
                             section = settingsSection,
                             onSectionChange = { settingsSection = it },
+                            onCheckAttachments = { viewModel.checkAttachments() },
+                            onOpenAttachmentSource = { shot -> openAttachmentSource(AppTab.SETTINGS, shot) },
+                            diaryLocked = diaryLocked,
                             settings = settings,
                             currentVersionName = BuildConfig.VERSION_NAME,
                             currentVersionCode = BuildConfig.VERSION_CODE,

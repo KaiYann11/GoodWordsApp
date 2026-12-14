@@ -56,6 +56,7 @@ import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.data.ConceptExplanation
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
+import com.codex.appgoodwords.data.NoteQuoteSources
 import com.codex.appgoodwords.data.RecordRef
 import com.codex.appgoodwords.data.RoutineEntity
 import java.time.Instant
@@ -84,8 +85,9 @@ fun DetailScreen(
     /** 이 글귀를 할 일 하나로 옮깁니다. */
     onMakeTodo: (String) -> Unit = {},
     /**
-     * 메모에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 메모일 때만 넘기고, null이면 "글귀로" 단추가 없습니다.
-     * 본문이 비어 고를 문장이 없는 메모(사진 메모)에도 두지 않습니다.
+     * 노트에서 고른 문장을 새 글귀로 담습니다(사용자가 정함, 2026-12-14). 메모·아이디어·공부 노트일 때만 넘기고
+     * ([com.codex.appgoodwords.data.NoteQuoteSources]), null이면 "글귀로" 단추가 없습니다.
+     * 본문이 비어 고를 문장이 없는 노트(사진 메모)에도 두지 않습니다.
      */
     onMakeQuote: ((String) -> Unit)? = null,
     onClassify: () -> Unit = {},
@@ -583,6 +585,7 @@ fun DetailScreen(
     if (quoting && quoteFromMemo != null) {
         MemoQuoteDialog(
             body = item.body,
+            sourceName = NoteQuoteSources.nameOf(item.type).ifBlank { "노트" },
             onDismiss = { quoting = false },
             onSave = { text ->
                 quoting = false

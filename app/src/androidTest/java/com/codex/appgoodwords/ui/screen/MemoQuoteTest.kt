@@ -1,6 +1,9 @@
 package com.codex.appgoodwords.ui.screen
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,7 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * 메모 상세의 "글귀로"(사용자가 정함, 2026-12-14 — 문장 골라 새 글귀로, 메모만, 지은이 비움).
+ * 노트 상세의 "글귀로"(사용자가 정함, 2026-12-14 — 문장 골라 새 글귀로, 지은이 비움; 메모로 시작해 아이디어·공부 노트로 넓힘).
  */
 class MemoQuoteTest {
     @get:Rule
@@ -77,14 +80,31 @@ class MemoQuoteTest {
         compose.onNodeWithTag(detailMakeQuoteTag).assertDoesNotExist()
     }
 
+    @Test
+    fun anIdeaAndAStudyNoteNameThemselvesInTheDialog() {
+        var type by mutableStateOf(ContentType.IDEA)
+        compose.setContent { detailScreen(onMakeQuote = {}, type = type) }
+
+        scrollTo(hasTestTag(detailMakeQuoteTag))
+        compose.onNodeWithTag(detailMakeQuoteTag).performClick()
+        compose.onNodeWithText("문장을 눌러 고르세요. 아이디어는 그대로 두고, 고른 문장이 새 글귀로 담깁니다.").assertIsDisplayed()
+        compose.onNodeWithText("취소").performClick()
+
+        type = ContentType.CONCEPT
+        compose.waitForIdle()
+        scrollTo(hasTestTag(detailMakeQuoteTag))
+        compose.onNodeWithTag(detailMakeQuoteTag).performClick()
+        compose.onNodeWithText("문장을 눌러 고르세요. 공부 노트는 그대로 두고, 고른 문장이 새 글귀로 담깁니다.").assertIsDisplayed()
+    }
+
     private fun scrollTo(matcher: SemanticsMatcher) {
         compose.onNodeWithTag(detailListTag).performScrollToNode(matcher)
     }
 
     @Composable
-    private fun detailScreen(onMakeQuote: ((String) -> Unit)?, memoBody: String = body) {
+    private fun detailScreen(onMakeQuote: ((String) -> Unit)?, memoBody: String = body, type: ContentType = ContentType.MEMO) {
         DetailScreen(
-            item = ContentItemEntity(id = 41, syncId = "memo-1", type = ContentType.MEMO, title = "회의 메모", body = memoBody),
+            item = ContentItemEntity(id = 41, syncId = "memo-1", type = type, title = "회의 메모", body = memoBody),
             confirmedToday = false,
             onEdit = {},
             onDelete = {},

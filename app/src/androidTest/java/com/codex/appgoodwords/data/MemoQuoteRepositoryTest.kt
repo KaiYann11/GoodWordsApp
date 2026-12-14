@@ -11,7 +11,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 메모에서 고른 문장을 새 글귀로(사용자가 정함, 2026-12-14). 메모는 그대로, 새 글귀는 이은 줄로 메모와 이어지고 지은이는 비웁니다.
+ * 노트에서 고른 문장을 새 글귀로(사용자가 정함, 2026-12-14). 노트는 그대로, 새 글귀는 이은 줄로 노트와 이어지고 지은이는 비웁니다.
+ * 메모로 시작해 같은 날 아이디어·공부 노트로 넓혔습니다.
  */
 class MemoQuoteRepositoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -39,7 +40,7 @@ class MemoQuoteRepositoryTest {
     fun theMemoStaysAndANewQuoteIsLinkedToIt() = runBlocking {
         val source = memo()
 
-        val quote = repository.quoteFromMemo(source.id, "  작은 일부터 끝내면 큰 일도 끝난다.  ")
+        val quote = repository.quoteFromNote(source.id, "  작은 일부터 끝내면 큰 일도 끝난다.  ")
 
         val items = container.database.contentItemDao().getAll()
         assertEquals(2, items.size)
@@ -59,7 +60,7 @@ class MemoQuoteRepositoryTest {
     fun aMemoWithoutATitleLendsTheQuoteItsOwnFirstWords() = runBlocking {
         val source = memo(title = "")
 
-        val quote = repository.quoteFromMemo(source.id, "내일은 일찍 자자.")
+        val quote = repository.quoteFromNote(source.id, "내일은 일찍 자자.")
 
         assertEquals("내일은 일찍 자자.", quote.title)
     }
@@ -69,20 +70,38 @@ class MemoQuoteRepositoryTest {
         val source = memo()
 
         // 메모 자신과는 견주지 않습니다 — 통째로 골라도 담깁니다.
-        repository.quoteFromMemo(source.id, source.body)
-        val again = runCatching { repository.quoteFromMemo(source.id, " ${source.body} ") }
+        repository.quoteFromNote(source.id, source.body)
+        val again = runCatching { repository.quoteFromNote(source.id, " ${source.body} ") }
 
         assertEquals(SuggestedQuotes.OWNED_MESSAGE, again.exceptionOrNull()?.message)
         assertEquals(1, container.database.contentItemDao().getAll().count { it.type == ContentType.QUOTE })
     }
 
     @Test
-    fun onlyMemosAndOnlyPickedTextAreAccepted() = runBlocking {
-        val source = memo()
-        val idea = container.database.contentItemDao().insert(ContentItemEntity(type = ContentType.IDEA, title = "번뜩", body = "생각"))
+    fun ideasAndStudyNotesGiveQuotesTooAndStayAsTheyWere() = runBlocking {
+        val dao = container.database.contentItemDao()
+        val idea = dao.getById(dao.insert(ContentItemEntity(type = ContentType.IDEA, title = "번뜩", body = "생각을 적어야 남는다. 그다음이 실천이다.")))!!
+        val study = dao.getById(dao.insert(ContentItemEntity(type = ContentType.CONCEPT, title = "복리", body = "이자에 이자가 붙는다. 시간이 무기다.")))!!
 
-        assertTrue(runCatching { repository.quoteFromMemo(source.id, "   ") }.isFailure)
-        assertTrue(runCatching { repository.quoteFromMemo(idea, "생각") }.isFailure)
+        val fromIdea = repository.quoteFromNote(idea.id, "생각을 적어야 남는다.")
+        val fromStudy = repository.quoteFromNote(study.id, "시간이 무기다.")
+
+        assertEquals("번뜩", fromIdea.title)
+        assertEquals("복리", fromStudy.title)
+        assertEquals("", fromStudy.author)
+        assertEquals(ContentType.IDEA, dao.getById(idea.id)!!.type)
+        assertEquals(ContentType.CONCEPT, dao.getById(study.id)!!.type)
+        assertEquals(RecordRef.of(fromIdea), container.database.recordLinkDao().getTouching(idea.syncId).single().otherEnd(RecordRef.of(idea)))
+        assertEquals(RecordRef.of(fromStudy), container.database.recordLinkDao().getTouching(study.syncId).single().otherEnd(RecordRef.of(study)))
+    }
+
+    @Test
+    fun onlyNotesAndOnlyPickedTextAreAccepted() = runBlocking {
+        val source = memo()
+        val goal = container.database.contentItemDao().insert(ContentItemEntity(type = ContentType.GOAL, title = "목표", body = "매일 걷기"))
+
+        assertTrue(runCatching { repository.quoteFromNote(source.id, "   ") }.isFailure)
+        assertEquals(NoteQuoteSources.REJECTED, runCatching { repository.quoteFromNote(goal, "매일 걷기") }.exceptionOrNull()?.message)
         assertEquals(0, container.database.contentItemDao().getAll().count { it.type == ContentType.QUOTE })
     }
 }

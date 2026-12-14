@@ -26,14 +26,18 @@ internal const val memoQuotePreviewTag = "memo_quote_preview"
 internal const val memoQuoteSaveTag = "memo_quote_save"
 
 /**
- * 메모에서 문장을 골라 새 글귀로 담는 창(사용자가 정함, 2026-12-14 — "문장 골라 새 글귀로", 메모만, 지은이 비움).
+ * 노트에서 문장을 골라 새 글귀로 담는 창(사용자가 정함, 2026-12-14 — "문장 골라 새 글귀로", 지은이 비움). 메모로 시작해
+ * 같은 날 아이디어·공부 노트로 넓혔습니다([com.codex.appgoodwords.data.NoteQuoteSources]).
  *
  * 독후감의 "문장 탭으로 고르기"와 같은 부품입니다([ReviewQuotes.pieces], [PickSentences]). 고른 문장은 쓴 그대로 이어
- * 아래에 미리 보이고, **글귀로 담기**를 누르면 메모는 그대로 두고 새 글귀가 생깁니다.
+ * 아래에 미리 보이고, **글귀로 담기**를 누르면 노트는 그대로 두고 새 글귀가 생깁니다.
+ *
+ * @param sourceName 노트 이름("메모", "아이디어", "공부 노트"). 안내 글에 씁니다.
  */
 @Composable
 internal fun MemoQuoteDialog(
     body: String,
+    sourceName: String = "메모",
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
@@ -48,7 +52,7 @@ internal fun MemoQuoteDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "문장을 눌러 고르세요. 메모는 그대로 두고, 고른 문장이 새 글귀로 담깁니다.",
+                    text = "문장을 눌러 고르세요. ${sourceName}는 그대로 두고, 고른 문장이 새 글귀로 담깁니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
