@@ -23,8 +23,8 @@ android {
         applicationId = "com.codex.appgoodwords"
         minSdk = 26
         targetSdk = 35
-        versionCode = 65
-        versionName = "1.39.1"
+        versionCode = 66
+        versionName = "1.40.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

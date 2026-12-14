@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
 import com.codex.appgoodwords.data.AttachmentGallery
 import com.codex.appgoodwords.data.AttachmentKind
 import com.codex.appgoodwords.data.AttachmentShot
@@ -140,18 +139,16 @@ private fun AttachmentTile(
             val model = remember(shot.uri, serverUrl, apiKey) {
                 attachmentImageRequest(context, shot.uri, serverUrl, apiKey)
             }
-            if (model == null) {
-                TileLabel("서버 연결 필요")
-            } else {
-                SubcomposeAsyncImage(
-                    model = model,
-                    imageLoader = imageLoader,
-                    contentDescription = shot.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    error = { TileLabel("열 수 없음") }
-                )
-            }
+            // 열지 못하면 칸에 까닭을 띄웁니다(2026-12-14). 누르면 그 기록으로 갑니다.
+            AttachmentImage(
+                uri = shot.uri,
+                model = model,
+                serverUrl = serverUrl,
+                imageLoader = imageLoader,
+                contentDescription = shot.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             TileLabel(shot.kind.label)
         }

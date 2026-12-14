@@ -75,6 +75,8 @@ import com.codex.appgoodwords.data.AiModelList
 import com.codex.appgoodwords.data.AiModelRefreshState
 import com.codex.appgoodwords.data.AppUpdateState
 import com.codex.appgoodwords.data.AiProvider
+import com.codex.appgoodwords.data.AttachmentCheckResult
+import com.codex.appgoodwords.data.AttachmentShot
 import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.HealthConnection
 import com.codex.appgoodwords.data.Walking
@@ -257,6 +259,11 @@ fun SettingsScreen(
      */
     section: SettingsSection? = null,
     onSectionChange: (SettingsSection?) -> Unit = {},
+    /** 서버·동기화 → 사진 점검(2026-12-14). null이면 카드가 없습니다. */
+    onCheckAttachments: (suspend () -> Result<AttachmentCheckResult>)? = null,
+    /** 점검 결과의 줄을 누르면 그 첨부가 붙은 기록으로 갑니다. */
+    onOpenAttachmentSource: (AttachmentShot) -> Unit = {},
+    diaryLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -798,6 +805,14 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                    item {
+                        // 열리지 않는 사진이 왜 안 열리는지 한 번에 봅니다(사용자가 정함, 2026-12-14).
+                        AttachmentCheckCard(
+                            onCheck = onCheckAttachments,
+                            onOpenSource = onOpenAttachmentSource,
+                            diaryLocked = diaryLocked
+                        )
                     }
                     item {
                         Card(modifier = Modifier.fillMaxWidth()) {

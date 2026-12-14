@@ -2,9 +2,11 @@ package com.codex.appgoodwords.ui.screen
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -45,7 +47,12 @@ class DetailPhotosTest {
         compose.onNodeWithTag(detailListTag).performScrollToNode(hasText("서버 연결 필요"))
 
         compose.onAllNodesWithText("서버 연결 필요").assertCountEquals(2)
-        compose.onNodeWithTag(attachmentThumbnailTag(photos[0])).assertDoesNotExist()
+        // 1.40.0부터 이 칸도 눌러 크게 보며, 거기서 무엇을 하면 되는지 알려 줍니다(예전에는 눌러도 아무 일이 없었습니다).
+        compose.onNodeWithTag(attachmentThumbnailTag(photos[0])).performClick()
+        // 같은 표식이 작은 칸과 크게 보기에 둘 있습니다 — 할 일까지 적은 쪽(크게 보기)을 봅니다.
+        compose.onAllNodesWithTag(attachmentProblemTag(photos[0]), useUnmergedTree = true)
+            .filterToOne(hasText("설정 → 서버·동기화", substring = true))
+            .assertExists()
     }
 
     private fun setDetail(serverUrl: String) {
