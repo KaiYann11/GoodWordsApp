@@ -2820,7 +2820,7 @@ function contentCard(item) {
       </div>
       ${item.body ? `<p>${escapeHtml(item.body)}</p>` : ""}
       ${media.length ? `<div class="attachmentGrid">${media.map(attachmentMedia).join("")}</div>` : ""}
-      ${item.sourceUrl ? `<p><a href="${attr(item.sourceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(item.sourceUrl)}</a></p>` : ""}
+      ${item.sourceUrl ? `<p>${sourceLink(item.sourceUrl)}</p>` : ""}
       ${item.tags?.length ? `<div class="chips">${item.tags.map((tag) => `<span class="chip">#${escapeHtml(tag)}</span>`).join("")}</div>` : ""}
       <div class="actions">
         ${canConfirm ? `<button type="button" data-action="confirm" data-id="${item.id}">${confirmed ? "확인 취소" : "오늘 확인"}</button>` : ""}
@@ -3328,6 +3328,24 @@ function escapeHtml(value = "") {
 
 function attr(value = "") {
   return escapeHtml(value);
+}
+
+/**
+ * 원문 주소. http·https만 링크로 겁니다(보안 점검, 2026-12-16) — `javascript:` 주소를 링크로 걸면 누르는 순간 이
+ * 화면에서 스크립트가 돌아, 브라우저에 둔 접속 키를 가져갈 수 있습니다. 공유로 들어온 글도 여기에 옵니다.
+ * 다른 꼴은 글자로만 보입니다.
+ */
+function sourceLink(url) {
+  const raw = String(url || "").trim();
+  let safe = false;
+  try {
+    safe = ["http:", "https:"].includes(new URL(raw).protocol);
+  } catch {
+    safe = false;
+  }
+  return safe
+    ? `<a href="${attr(raw)}" target="_blank" rel="noopener noreferrer">${escapeHtml(raw)}</a>`
+    : `<span>${escapeHtml(raw)}</span>`;
 }
 
 /**

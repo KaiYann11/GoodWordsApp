@@ -868,3 +868,36 @@ test("관계도는 직접 이은 것과 이름이 나온 곳을 앱과 같은 �
   assert.match(app.innerHTML, /&lt;b&gt;글귀&lt;\/b&gt;/);
   assert.doesNotMatch(app.innerHTML, /<b>글귀/);
 });
+
+// 보안 점검(2026-12-16): 원문 주소는 http·https만 링크가 됩니다. `javascript:` 링크는 누르면 이 화면에서 스크립트가 돌아
+// 브라우저에 둔 접속 키를 가져갈 수 있습니다.
+test("원문 주소는 http·https만 링크로 걸고 나머지는 글자로 둔다", async () => {
+  const source = await readFile(join(here, "../web/app.js"), "utf8");
+  const context = vm.createContext({ URL });
+  vm.runInContext(source.slice(source.indexOf("function escapeHtml("), source.indexOf("/**\n * 톡 찍어 둔 기분.")), context);
+  const link = context.sourceLink;
+
+  assert.match(link("https://example.com/a?b=1&c=2"), /^<a href="https:\/\/example.com\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">/);
+  assert.match(link("  http://example.com  "), /^<a href="http:\/\/example.com"/);
+  for (const bad of ["javascript:alert(document.cookie)", " JavaScript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "그냥 글자", "//evil.example"]) {
+    const html = link(bad);
+    assert.doesNotMatch(html, /<a /, bad);
+    assert.doesNotMatch(html, /<script/, bad);
+    assert.match(html, /^<span>/, bad);
+  }
+});
+
+// 화면은 이 서버의 스크립트 파일만 돌게 막았습니다(CSP, 보안 점검 2026-12-16). HTML 안에 직접 적은 스크립트나
+// onclick 같은 속성은 브라우저가 돌리지 않으므로, 새로 넣으면 그 기능이 조용히 죽습니다.
+test("화면 HTML에는 직접 적은 스크립트와 on… 속성이 없다", async () => {
+  for (const page of ["../web/index.html", "../web/update/index.html"]) {
+    const html = await readFile(join(here, page), "utf8");
+    for (const tag of html.match(/<script\b[^>]*>/g) || []) {
+      assert.match(tag, /\ssrc="\/[^"]+"/, `${page}: ${tag}`);
+    }
+    assert.doesNotMatch(html, /<script\b[^>]*>\s*\S[\s\S]*?<\/script>/, page);
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, page);
+  }
+  const app = await readFile(join(here, "../web/app.js"), "utf8");
+  assert.doesNotMatch(app, /\son(click|change|input|submit|load|error|mouse\w+|key\w+)\s*=\s*["'`]/i);
+});

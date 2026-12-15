@@ -177,6 +177,18 @@ https://<PC 또는 맥미니의 이름>.<tailnet>.ts.net
 `-e testServerUrl https://<테스트 서버> -e testServerApiKey <가짜 테스트 키>`를 전달합니다.
 주소가 지정된 테스트 서버에 연결하지 못하면 테스트가 실패합니다. 운영 서버 주소를 넣지 마세요.
 
+### 보안 장치 (2026-12-16 점검)
+
+- **접속 키 견주기**: 키는 걸린 시간으로 한 글자씩 알아낼 수 없게 해시끼리 `timingSafeEqual`로 견줍니다
+  (`X-API-Key` 또는 `Authorization: Bearer …`). `/api/health`만 키 없이 열립니다.
+- **JSON 요청 크기 상한**: 기본 64MB, `APP_GOOD_WORDS_MAX_JSON`(바이트)으로 바꿉니다. 넘으면 413이고 저장하지 않습니다.
+  동기화는 첨부를 뺀 기록 전체를 한 번에 보낼 수 있어 넉넉히 잡았습니다(그날 운영 DB 4.6MB). 첨부 상한은 따로입니다(아래).
+- **화면 보안 머리**: 정적 파일(웹·`update/`)에 CSP(`script-src 'self'`, `frame-ancestors 'none'` 등)·`X-Frame-Options: DENY`·
+  `nosniff`·`Referrer-Policy: no-referrer`를 붙입니다. 웹은 접속 키를 브라우저 localStorage에 두므로, 기록 속 글이
+  스크립트로 돌지 못하게 하려는 것입니다. **HTML 안에 `<script>`를 직접 적거나 `onclick=` 속성을 쓰면 돌지 않습니다** —
+  스크립트는 파일로 두고 `src`로 부릅니다(`update/update.js`처럼). 웹 시험이 이것을 지킵니다.
+- **원문 링크**: 웹은 `http:`·`https:` 주소만 링크로 겁니다. `javascript:` 같은 주소는 글자로만 보입니다.
+
 ## 금지 (1.34.1 전 이름: 하지 않을 일)
 
 앱 1.2.0부터 **루틴 → 금지**에서 반복하지 않기로 한 행동을 적고 볼 수 있습니다.

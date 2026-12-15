@@ -392,6 +392,76 @@ describe("인증", () => {
 
     assert.equal(response.status, 200);
   });
+
+  // 보안 점검(2026-12-16): 열쇠는 시간이 새지 않게 견줍니다. 길이가 같은 틀린 열쇠·틀린 Bearer·꼴이 다른 머리도 막습니다.
+  it("길이가 같은 틀린 열쇠와 틀린 Bearer는 401을 준다", async () => {
+    const sameLength = "x".repeat(apiKey.length);
+    assert.equal((await api("/api/snapshot", { key: sameLength })).status, 401);
+    for (const authorization of [`Bearer ${sameLength}`, `Bearer`, `Basic ${apiKey}`, apiKey]) {
+      const response = await fetch(`${baseUrl}/api/snapshot`, { headers: { Authorization: authorization } });
+      assert.equal(response.status, 401, authorization);
+    }
+  });
+});
+
+describe("요청 크기 상한", () => {
+  let small;
+  before(async () => {
+    small = await startServer({ APP_GOOD_WORDS_MAX_JSON: "2048" });
+  });
+  after(() => small?.stop());
+
+  const post = (body, init = {}) =>
+    fetch(`${small.url}/api/content`, {
+      method: "POST",
+      headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
+      body,
+      ...init,
+    });
+
+  it("상한을 넘는 JSON은 413을 주고 저장하지 않는다", async () => {
+    const response = await post(JSON.stringify({ type: "QUOTE", title: "큼", body: "가".repeat(4000) }));
+    assert.equal(response.status, 413);
+    assert.match((await response.json()).error, /너무 큽니다/);
+
+    const list = await (await fetch(`${small.url}/api/content`, { headers: { "X-API-Key": apiKey } })).json();
+    assert.equal(list.items.length, 0);
+  });
+
+  it("길이를 밝히지 않고 조각으로 보내도 상한에서 끊는다", async () => {
+    const chunk = new TextEncoder().encode(`{"type":"QUOTE","body":"${"a".repeat(1000)}`);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let index = 0; index < 4; index += 1) controller.enqueue(chunk);
+        controller.enqueue(new TextEncoder().encode('"}'));
+        controller.close();
+      },
+    });
+    const response = await post(stream, { duplex: "half" });
+    assert.equal(response.status, 413);
+  });
+
+  it("상한 안의 JSON은 그대로 저장한다", async () => {
+    const response = await post(JSON.stringify({ type: "QUOTE", title: "작음", body: "짧은 글귀" }));
+    assert.equal(response.status, 201);
+  });
+});
+
+describe("화면 보안 머리", () => {
+  it("화면은 이 서버의 스크립트만 돌고 다른 사이트의 틀에 들어가지 않는다", async () => {
+    for (const path of ["/", "/app.js", "/없는-화면"]) {
+      const response = await fetch(`${baseUrl}${path}`);
+      assert.equal(response.status, 200, path);
+      const csp = response.headers.get("content-security-policy") || "";
+      assert.match(csp, /script-src 'self'(;|$)/, path);
+      assert.match(csp, /frame-ancestors 'none'/, path);
+      assert.match(csp, /img-src 'self' blob: data:/, path);
+      assert.equal(response.headers.get("x-frame-options"), "DENY", path);
+      assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
+      assert.equal(response.headers.get("referrer-policy"), "no-referrer", path);
+      await response.arrayBuffer();
+    }
+  });
 });
 
 describe("스냅샷 동기화", () => {
