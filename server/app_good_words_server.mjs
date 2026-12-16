@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createReadStream, statSync } from "node:fs";
@@ -52,6 +52,11 @@ const defaultDbPath = join(here, "app-good-words.db.json");
 const attachmentScheme = "appgoodwords://attachment/";
 const attachmentIdPattern = /^[a-f0-9]{64}\.[a-z0-9]{1,5}$/;
 const attachmentMaxBytes = Number(process.env.APP_GOOD_WORDS_MAX_UPLOAD || 100 * 1024 * 1024);
+/**
+ * JSON 요청 몸의 상한(보안 점검, 2026-12-16). 상한이 없으면 끝없이 보내는 요청 하나로 서버 메모리가 바닥납니다.
+ * 동기화는 기록 전체(첨부 제외)를 한 번에 보낼 수 있어 넉넉히 잡습니다 — 그날 운영 DB가 4.6MB였습니다.
+ */
+const jsonMaxBytes = Number(process.env.APP_GOOD_WORDS_MAX_JSON || 64 * 1024 * 1024);
 const attachmentExtensions = new Map([
   ["image/jpeg", "jpg"],
   ["image/png", "png"],
@@ -1626,7 +1631,6 @@ async function sendAttachment(request, method, id, response) {
       "Cache-Control": "public, max-age=31536000, immutable",
       // 서버가 정한 형식으로만 열리게 합니다. 브라우저가 다시 추측하면 막은 보람이 없습니다.
       "X-Content-Type-Options": "nosniff",
-      "Access-Control-Allow-Origin": "*",
     },
   });
 }
@@ -3693,8 +3697,16 @@ function parseIds(value) {
 }
 
 async function readJson(request, optional = false) {
+  const declared = Number(request.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > jsonMaxBytes) throw tooLargeJson();
   const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    // 다 받고 나서 재면 그때는 이미 메모리를 다 쓴 뒤입니다(첨부와 같은 까닭).
+    if (size > jsonMaxBytes) throw tooLargeJson();
+    chunks.push(chunk);
+  }
   const textBody = Buffer.concat(chunks).toString("utf8");
   if (!textBody.trim()) return optional ? {} : {};
   try {
@@ -3708,25 +3720,53 @@ async function readJson(request, optional = false) {
   }
 }
 
+function tooLargeJson() {
+  return new HttpError(413, `요청이 너무 큽니다. ${Math.floor(jsonMaxBytes / 1024 / 1024)}MB까지 됩니다.`);
+}
+
+/*
+ * CORS 머리는 붙이지 않습니다(보안 점검, 2026-12-16, 사용자가 정함). 웹 화면은 이 서버가 같은 주소로 내주고 앱은
+ * 브라우저가 아니라 필요 없습니다. `*`로 열어 두면 다른 사이트의 스크립트도 키만 알면 이 API를 읽을 수 있습니다.
+ */
 function sendJson(response, statusCode, payload) {
   const body = JSON.stringify(payload, null, 2);
   response.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
+    "X-Content-Type-Options": "nosniff",
   });
   response.end(body);
 }
 
 function sendNoContent(response) {
-  response.writeHead(204, {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
-  });
+  response.writeHead(204);
   response.end();
 }
+
+/**
+ * 화면(정적 파일)에 붙이는 보안 머리(보안 점검, 2026-12-16).
+ *
+ * 웹은 접속 키를 브라우저(localStorage)에 둡니다. 기록 속 글이 스크립트로 바뀌어 돌면 그 키가 나가므로, 이 서버의
+ * 스크립트 파일 말고는 돌지 않게 합니다(CSP). 화면은 `style=` 속성을 많이 써서 인라인 스타일은 허락하고, 첨부는
+ * 받아서 `blob:` 주소로 붙이므로 그것도 허락합니다. 바깥에서 불러오는 것은 하나도 없습니다. 다른 사이트가 이 화면을
+ * 틀 안에 넣어 누르게 하는 것(클릭재킹)도 막습니다.
+ */
+const staticSecurityHeaders = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "media-src 'self' blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; "),
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
 
 async function serveStatic(request, response, pathname) {
   const root = config.webRoot;
@@ -3757,7 +3797,7 @@ async function serveStatic(request, response, pathname) {
       return;
     }
   }
-  sendFile(request, response, filePath, fileStat);
+  sendFile(request, response, filePath, fileStat, { headers: staticSecurityHeaders });
 }
 
 /**
@@ -3852,10 +3892,21 @@ function contentType(filePath) {
 
 function isAuthorized(request, pathname) {
   if (!config.apiKey || pathname === "/api/health") return true;
+  const bearer = String(request.headers.authorization || "");
   return (
-    request.headers["x-api-key"] === config.apiKey ||
-    request.headers.authorization === `Bearer ${config.apiKey}`
+    sameSecret(request.headers["x-api-key"], config.apiKey) ||
+    (bearer.startsWith("Bearer ") && sameSecret(bearer.slice("Bearer ".length), config.apiKey))
   );
+}
+
+/**
+ * 열쇠를 견줍니다. `===`는 처음 다른 글자에서 멈춰, 걸린 시간으로 열쇠를 한 글자씩 알아낼 틈을 줍니다(보안 점검,
+ * 2026-12-16). 해시끼리 견주면 길이가 같아져 길이도 새지 않습니다.
+ */
+function sameSecret(given, expected) {
+  if (typeof given !== "string" || !given) return false;
+  const digest = (value) => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(given), digest(expected));
 }
 
 function parseArgs(args) {

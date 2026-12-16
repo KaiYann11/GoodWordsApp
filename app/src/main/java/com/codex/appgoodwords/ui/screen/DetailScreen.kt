@@ -1,7 +1,5 @@
 package com.codex.appgoodwords.ui.screen
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import coil.compose.SubcomposeAsyncImage
 import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.QuoteRotation
+import com.codex.appgoodwords.data.SourceLinks
 import com.codex.appgoodwords.data.ConceptExplanation
 import com.codex.appgoodwords.data.ContentMemoEntity
 import com.codex.appgoodwords.data.ContentType
@@ -412,20 +411,20 @@ fun DetailScreen(
                     Text("공유하기")
                 }
 
-                if (item.sourceUrl.isNotBlank()) {
+                if (SourceLinks.openableUrl(item.sourceUrl) != null) {
                     OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                            }
-                        },
+                        onClick = { openSourceLink(context, item.sourceUrl) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("원본 링크 열기")
                     }
+                } else if (item.sourceUrl.isNotBlank()) {
+                    // http·https가 아닌 주소는 열지 않고 글자로만 보입니다(보안 점검, 2026-12-16).
+                    Text(
+                        text = "원본 주소: ${item.sourceUrl.trim()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Row(
@@ -751,13 +750,8 @@ private fun VideoLinkPreview(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
-                    .clickable {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                        }
+                    .clickable(enabled = SourceLinks.openableUrl(sourceUrl) != null) {
+                        openSourceLink(context, sourceUrl)
                     }
             )
             Text(

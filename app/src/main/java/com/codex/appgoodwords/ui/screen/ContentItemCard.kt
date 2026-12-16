@@ -1,8 +1,5 @@
 package com.codex.appgoodwords.ui.screen
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -44,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.codex.appgoodwords.data.ContentItemEntity
 import com.codex.appgoodwords.data.QuoteRotation
+import com.codex.appgoodwords.data.SourceLinks
 import com.codex.appgoodwords.data.ContentType
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -169,20 +167,20 @@ fun ContentItemCard(
                     )
                 }
 
-                if (item.sourceUrl.isNotBlank()) {
+                if (SourceLinks.openableUrl(item.sourceUrl) != null) {
                     TextButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                            }
-                        }
+                        onClick = { openSourceLink(context, item.sourceUrl) }
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
                         Text(text = "링크 열기")
                     }
+                } else if (item.sourceUrl.isNotBlank()) {
+                    // http·https가 아닌 주소는 열지 않고 글자로만 보입니다(보안 점검, 2026-12-16).
+                    Text(
+                        text = item.sourceUrl.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 // 제목은 온전히 읽게 두고, 읽음·공유·즐겨찾기는 본문 아래에서 고릅니다.
