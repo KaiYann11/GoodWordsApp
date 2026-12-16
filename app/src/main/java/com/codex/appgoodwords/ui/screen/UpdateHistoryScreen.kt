@@ -14,6 +14,7 @@ import androidx.compose.ui.window.DialogProperties
 /** 게시할 때 사용자에게 보일 변경 내용을 여기에 추가합니다. 서버 연결 없이도 읽을 수 있습니다. */
 internal data class ReleaseNote(val version: String, val code: Int, val changes: List<String>)
 internal val releaseNotes = listOf(
+    ReleaseNote("1.42.1", 70, listOf("앱 아이콘이 크림 바탕의 웃는 빨간 해로 바뀌었습니다. 처음 여는 장면은 청록 바탕의 따옴표 그대로입니다.")),
     ReleaseNote("1.42.0", 69, listOf("앱을 처음 열 때 청록 바탕에서 따옴표가 떠오르고 이름이 나타나는 장면이 보입니다. 읽는 동안 비던 하얀 화면이 없어졌습니다.", "한 번 인증하면 3분 동안 아무것도 누르지 않기 전까지(앱을 나가 있던 시간도 셈) 앱·일기·AI 창 어디서도 다시 묻지 않습니다. 일기를 화면 옮길 때마다 묻던 것이 없어졌습니다. 앱을 완전히 닫았다 열면 다시 묻습니다.")),
     ReleaseNote("1.41.0", 68, listOf("AI에게 말하기가 멘토 답도 줍니다. 고민·지침을 적으면 [멘토 답 받기]가 뜨고, 누르면 원칙·금지와 최근 7일 기록(이상향·목표·롤모델과 일기 본문은 AI 돌아보기 스위치를 켰을 때만)을 보고 잘하고 있는 것·보완할 것·다음 방향을 말해 줍니다.", "멘토가 권한 다음 한 걸음은 확인한 뒤 할 일·루틴으로 담을 수 있고, 같은 창에서 이어 물을 수 있습니다. 대화는 폰에만 둡니다.")),
     ReleaseNote("1.40.1", 67, listOf("보안: 원문 링크는 http·https 주소만 엽니다. 다른 꼴의 주소(market:// 같은)는 누를 수 없고 글자로만 보입니다.")),

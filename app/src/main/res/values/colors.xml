@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_background">#123F46</color>
+    <!-- 런처 아이콘 바탕: 따뜻한 크림(1.42.1, 빨간 해 — 사용자가 고름, 2026-12-16). -->
+    <color name="launcher_background">#FFF3E2</color>
+    <!-- 시작 화면 바탕: 청록 그대로(사용자가 고름, 2026-12-16). AppSplash의 SplashTeal과 같은 색. -->
+    <color name="splash_background">#123F46</color>
 </resources>
