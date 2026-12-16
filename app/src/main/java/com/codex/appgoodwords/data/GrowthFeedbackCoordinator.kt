@@ -145,6 +145,18 @@ class GrowthFeedbackCoordinator(
     suspend fun isDue(today: LocalDate = LocalDate.now()): Boolean =
         settingsStore.getAiFeedbackSettings().isDue(System.currentTimeMillis(), today)
 
+    /**
+     * 'AI에게 말하기' 멘토가 볼 기록([MentorPrompt]). 돌아보기와 **같은 묶음 함수**로 최근 7일을 추립니다 — 무엇이 어떻게
+     * 줄어 나가는지가 두 자리에서 같아야 합니다. 이상향·목표·롤모델과 일기 본문은 돌아보기 스위치를 따릅니다(사용자가 정함, 2026-12-16).
+     */
+    suspend fun mentorContext(today: LocalDate = LocalDate.now()): MentorContext {
+        val ai = settingsStore.getAiFeedbackSettings()
+        val items = database.contentItemDao().getAll()
+        return MentorContext(today, buildDigest(ReportPeriod.WEEKLY, today, ai.includeDiaryBody, ai.includeGoals),
+            MentorPrompt.ruleLines(items, ContentType.PRINCIPLE), MentorPrompt.ruleLines(items, ContentType.NOT_TO_DO),
+            ai.includeGoals, ai.includeDiaryBody)
+    }
+
     private suspend fun buildDigest(
         period: ReportPeriod,
         today: LocalDate,

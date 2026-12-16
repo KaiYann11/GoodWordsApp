@@ -36,7 +36,8 @@ class AiTalkWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val parsed = AiTalk.parse(answer.text)
             val snapshot = c.syncCoordinator.currentSnapshot()
             publish(before.copy(status = parsed.status, summary = parsed.summary, raw = parsed.raw, error = parsed.error,
-                actions = parsed.actions.map { AiTalk.match(it, snapshot, LocalDate.now()) }, questions = parsed.questions))
+                actions = parsed.actions.map { AiTalk.match(it, snapshot, LocalDate.now()) }, questions = parsed.questions,
+                mentorOffer = parsed.mentorOffer))
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) { publish(before.copy(status = AiTalkStatus.FAILED, error = "분석이 중단되었습니다. 다시 묻기를 눌러 주세요.")) }
             throw cancelled

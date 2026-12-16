@@ -71,6 +71,8 @@ class AiTalkActivity : FragmentActivity() {
                 var snapshot by remember { mutableStateOf<AppDataSnapshot?>(null) }
                 var answers by remember { mutableStateOf(emptyList<String>()) }
                 var skipDiary by remember { mutableStateOf(false) }
+                var mentorPreview by remember { mutableStateOf<String?>(null) }
+                val aiSettings by container.settingsStore.aiFeedbackSettingsFlow.collectAsStateWithLifecycle(initialValue = null)
                 val state = states.firstOrNull { it.id == requestId }
                 val allowed = lock == false || (lock == true && unlocked)
                 // 앱 잠금을 켰을 때만 화면 캡처를 막습니다(1.29.0 'AI로 정리'와 같음).
@@ -79,7 +81,10 @@ class AiTalkActivity : FragmentActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 LaunchedEffect(requestId, allowed) {
-                    if (allowed && requestId.isNotBlank()) container.aiTalk.resume(requestId)
+                    if (allowed && requestId.isNotBlank()) {
+                        container.aiTalk.resume(requestId)
+                        container.aiTalk.resumeMentor(requestId)
+                    }
                 }
                 LaunchedEffect(state, allowed) {
                     if (allowed && state?.status == AiTalkStatus.READY) {
@@ -107,9 +112,9 @@ class AiTalkActivity : FragmentActivity() {
                             if (state == null) {
                                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text("AI에게 말하기", style = MaterialTheme.typography.titleLarge)
-                                    Text("입력한 문장과 날짜만 AI에 보냅니다. 실행 전에는 꼭 확인합니다.")
+                                    Text("입력한 문장과 날짜만 AI에 보냅니다. 실행 전에는 꼭 확인합니다. 고민을 적으면 멘토 답도 받을 수 있어요(누를 때만 기록을 보냅니다).")
                                     OutlinedTextField(input, { input = it.take(6000) }, minLines = 3, label = { Text("무엇을 담거나 알고 싶나요?") },
-                                        placeholder = { Text("물 2L 했어, 트렌드코리아 180쪽까지 읽음, 이번 주 운동 몇 번?") })
+                                        placeholder = { Text("물 2L 했어, 트렌드코리아 180쪽까지 읽음, 이번 주 운동 몇 번?, 요즘 열심히 하는데 지친다") })
                                     Button(onClick = { runTask { select(container.aiTalk.start(input)) } }, enabled = input.isNotBlank() && !busy) { Text("물어보기") }
                                     states.forEach { old ->
                                         TextButton(onClick = { select(old.id) }, enabled = !busy) { Text("${old.input.take(60)} · ${when (old.status) {
@@ -134,10 +139,22 @@ class AiTalkActivity : FragmentActivity() {
                                 onCancel = { runTask { container.aiTalk.discard(state.id); select("") } },
                                 onRetry = { runTask { container.aiTalk.retry(state.id)?.let(::select) } },
                                 onMemo = { runTask { container.aiTalk.memo(state.id) } },
-                                onUndo = { runTask { container.aiTalk.undo(state.id) } })
+                                onUndo = { runTask { container.aiTalk.undo(state.id) } },
+                                mentor = aiSettings?.let { ai -> AiTalkMentorActions(
+                                    canAsk = container.aiTalk.canAskMentor(state),
+                                    sendsLine = MentorPrompt.sendsLine(ai.includeGoals, ai.includeDiaryBody),
+                                    includeGoals = ai.includeGoals,
+                                    onAsk = { question -> runTask { container.aiTalk.askMentor(state.id, question) } },
+                                    onRetry = { runTask { container.aiTalk.retryMentor(state.id) } },
+                                    onPreview = { question -> lifecycleScope.launch {
+                                        mentorPreview = runCatching { container.aiTalk.mentorPreview(state.id, question) }.getOrNull()
+                                    } },
+                                    onAddStep = { turnId, index, proposal -> runTask { container.aiTalk.addMentorStep(state.id, turnId, index, proposal) } }
+                                ) })
                         }
                     }
                 }
+                mentorPreview?.let { text -> MentorPreviewDialog(text, onDismiss = { mentorPreview = null }) }
                 if (skipDiary && state != null) AlertDialog(onDismissRequest = { skipDiary = false },
                     title = { Text("일기를 빼고 실행할까요?") }, text = { Text("잠금을 확인하지 못했습니다. 일기는 저장하지 않습니다.") },
                     confirmButton = { TextButton(onClick = {

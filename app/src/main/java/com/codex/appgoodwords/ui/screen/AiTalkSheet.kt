@@ -16,7 +16,7 @@ import java.time.LocalDate
 @Composable
 fun AiTalkReview(state: AiTalkState, snapshot: AppDataSnapshot?, answers: List<String>, busy: Boolean,
     onChange: (List<AiTalkAction>) -> Unit, onApply: () -> Unit, onLater: () -> Unit, onCancel: () -> Unit,
-    onRetry: () -> Unit, onMemo: () -> Unit, onUndo: () -> Unit) {
+    onRetry: () -> Unit, onMemo: () -> Unit, onUndo: () -> Unit, mentor: AiTalkMentorActions? = null) {
     var editing by rememberSaveable(state.id) { mutableStateOf<Int?>(null) }
     val today = LocalDate.now()
     Column(Modifier.fillMaxWidth()) {
@@ -73,6 +73,11 @@ fun AiTalkReview(state: AiTalkState, snapshot: AppDataSnapshot?, answers: List<S
                     TextButton(onClick = onUndo, enabled = !busy) { Text("묶음 되돌리기") }
                 }
                 AiTalkStatus.UNDONE -> Text("묶음을 되돌렸습니다.")
+            }
+            // 멘토 칸은 분류 답을 받은 뒤에만(실행·되돌린 뒤에도 이어 볼 수 있게). 분류는 여전히 문장과 날짜만 보냅니다.
+            if (mentor != null && state.status in listOf(AiTalkStatus.READY, AiTalkStatus.FAILED, AiTalkStatus.APPLIED, AiTalkStatus.UNDONE)) {
+                HorizontalDivider()
+                AiTalkMentorSection(state, busy, mentor)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

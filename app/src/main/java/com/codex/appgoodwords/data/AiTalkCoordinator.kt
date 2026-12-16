@@ -4,6 +4,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.codex.appgoodwords.work.AiTalkMentorWorker
 import com.codex.appgoodwords.work.AiTalkWorker
 import com.codex.appgoodwords.work.AppNotifications
 import kotlinx.coroutines.NonCancellable
@@ -102,6 +103,90 @@ class AiTalkCoordinator(private val c: AppContainer) {
             afterChange()
         }
     }
+    /** 멘토에게 물을 수 있는지: 분류를 받은 뒤(실행·되돌린 뒤도)이고, 앞선 멘토 답을 기다리는 중이 아니며, 이어 묻기 횟수가 남았을 때. */
+    fun canAskMentor(s: AiTalkState): Boolean = s.status in listOf(AiTalkStatus.READY, AiTalkStatus.FAILED, AiTalkStatus.APPLIED, AiTalkStatus.UNDONE) &&
+        s.mentor.none { it.status == MentorStatus.WAITING || it.status == MentorStatus.RUNNING } && s.mentor.size < MentorPrompt.MAX_TURNS
+
+    /** 보낼 글 그대로(미리 보기). 실제로 보내는 [MentorPrompt.chatPrompt]와 같은 함수입니다. */
+    suspend fun mentorPreview(id: String, question: String): String {
+        val s = state(id) ?: return ""
+        return MentorPrompt.chatPrompt(c.growthFeedbackCoordinator.mentorContext(), s.mentor, question.ifBlank { s.input })
+    }
+
+    /** [멘토 답 받기]·[이어 묻기]. 첫 물음은 입력한 문장 그대로입니다. 누를 때만 기록이 나갑니다. */
+    suspend fun askMentor(id: String, question: String): Boolean = mutex.withLock {
+        val s = state(id) ?: return@withLock false
+        val text = question.trim().take(6000)
+        if (!canAskMentor(s) || text.isBlank()) return@withLock false
+        val turn = MentorTurn(question = text)
+        update(id) { it.copy(mentor = it.mentor + turn) }
+        enqueueMentor(id, turn.id)
+        true
+    }
+
+    /** 실패한 멘토 답을 같은 물음으로 다시 받습니다(마지막 것만). */
+    suspend fun retryMentor(id: String): Boolean = mutex.withLock {
+        val s = state(id) ?: return@withLock false
+        val last = s.mentor.lastOrNull()?.takeIf { it.status == MentorStatus.FAILED } ?: return@withLock false
+        val next = MentorTurn(question = last.question)
+        update(id) { it.copy(mentor = it.mentor.dropLast(1) + next) }
+        enqueueMentor(id, next.id)
+        true
+    }
+
+    /** 앱이 닫혀 기다리던 멘토 작업이 사라졌을 때를 대비해 화면을 열 때 다시 겁니다(KEEP이라 겹치지 않음). */
+    suspend fun resumeMentor(id: String) {
+        state(id)?.mentor?.lastOrNull()?.takeIf { it.status == MentorStatus.WAITING }?.let { enqueueMentor(id, it.id) }
+    }
+
+    private fun enqueueMentor(id: String, turnId: String) {
+        val builder = OneTimeWorkRequestBuilder<AiTalkMentorWorker>().setInputData(workDataOf("id" to id, "turn" to turnId))
+            .setConstraints(c.reminderScheduler.connectedConstraints())
+        with(c.reminderScheduler) { builder.expedited() }
+        WorkManager.getInstance(c.appContext).enqueueUniqueWork("ai_mentor_$turnId", ExistingWorkPolicy.KEEP, builder.build())
+    }
+
+    suspend fun updateMentor(id: String, turnId: String, change: (MentorTurn) -> MentorTurn) =
+        update(id) { s -> s.copy(mentor = s.mentor.map { if (it.id == turnId) change(it) else it }) }
+
+    /**
+     * 멘토가 권한 걸음을 할 일·루틴으로 담습니다. 사용자가 확인·고친 [proposal]만 씁니다.
+     *
+     * 담기는 'AI에게 말하기'의 실행 길([AiTalkExecutor])을 그대로 씁니다 — 한 묶음짜리 요청을 새로 만들어 실행하므로, 앱 아래의
+     * '되돌리기' 스낵바와 묶음 되돌리기가 그대로 됩니다.
+     */
+    suspend fun addMentorStep(id: String, turnId: String, stepIndex: Int, proposal: AiSortProposal): Boolean {
+        val stepState = mutex.withLock {
+            val s = state(id) ?: return@withLock null
+            val step = s.mentor.firstOrNull { it.id == turnId }?.steps?.getOrNull(stepIndex) ?: return@withLock null
+            if (step.addedRequestId.isNotBlank() || proposal.title.isBlank()) return@withLock null
+            check(proposal.kind == AiSortKind.TODO || proposal.kind == AiSortKind.ROUTINE)
+            val created = AiTalkState(input = "멘토가 권한 걸음: ${proposal.title.take(80)}", status = AiTalkStatus.READY,
+                actions = listOf(AiTalkAction(AiTalkKind.ADD, proposal = proposal)))
+            store.updateAiTalkStates { old ->
+                val retained = AiTalk.prune(old, System.currentTimeMillis()).take(AiTalk.MAX_STATES)
+                check(retained.size < AiTalk.MAX_STATES) { "이전 요청을 검토하거나 취소해 주세요." }
+                retained.map { if (it.id == id) it.copy(mentor = it.mentor.map { t -> if (t.id != turnId) t else
+                    t.copy(steps = t.steps.mapIndexed { at, st -> if (at == stepIndex) st.copy(addedRequestId = created.id) else st }) }) else it } + created
+            }
+            created
+        } ?: return false
+        return try {
+            apply(stepState.id, diaryUnlocked = false) > 0
+        } catch (failure: Exception) {
+            // 담지 못했으면 단추를 되살리고 만든 요청을 치웁니다.
+            mutex.withLock {
+                store.updateAiTalkStates { list -> list.filterNot { it.id == stepState.id }.map { if (it.id == id) it.copy(mentor = it.mentor.map { t ->
+                    t.copy(steps = t.steps.map { st -> if (st.addedRequestId == stepState.id) st.copy(addedRequestId = "") else st }) }) else it } }
+            }
+            throw failure
+        }
+    }
+
+    suspend fun notifyMentor(id: String) {
+        if (state(id) != null) AppNotifications.showAiTalk(c.appContext, id, store.getSettings().notificationSoundEnabled)
+    }
+
     private suspend fun afterChange() {
         // 체크의 checkedAt·시간 기록의 loggedAt 등 지난 시각으로 새로 쓴 모든 종류를 포함합니다.
         store.requestFullPush()
