@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import android.os.SystemClock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -37,6 +38,8 @@ class PrivacySecurityTest {
     private val privateBody = "SECURITY_CANARY private diary body"
 
     @After fun cleanup() {
+        AuthSession.clock = { SystemClock.elapsedRealtime() }
+        AuthSession.clear()
         InstrumentationRegistry.getInstrumentation().runOnMainSync { stores.forEach { it.clear() } }
         runBlocking {
             diaryIds.forEach { container.database.diaryDao().deleteById(it) }
@@ -136,11 +139,34 @@ class PrivacySecurityTest {
         compose.onNodeWithTag(daySummaryDialogTag).assertIsDisplayed()
         compose.onNodeWithText("Security review diary", substring = true).assertDoesNotExist()
         compose.runOnIdle { vm.onAppBackgrounded() }
-        Thread.sleep(60_100)
+        // 잠금을 켠 때부터 3분 동안은 함께 쓰는 인증이 살아 있습니다(2026-12-16). 시계를 3분 앞당겨 손을 뗀 채 둔 것으로 만듭니다.
+        val start = SystemClock.elapsedRealtime()
+        AuthSession.clock = { start + AuthSession.IDLE_LIMIT_MS + 1_000L }
         compose.runOnIdle { vm.onAppForegrounded() }
         compose.waitUntil(10_000) { vm.lockState.value == AppLockState.LOCKED }
         compose.onNodeWithTag(daySummaryDialogTag).assertDoesNotExist()
         compose.onNodeWithTag(appLockUnlockButtonTag).assertExists()
+    }
+
+    @Test fun aRecentAuthenticationKeepsTheAppOpen() {
+        val vm = openApp()
+        compose.waitUntil(15_000) { vm.lockState.value == AppLockState.OPEN && vm.diaryLockEnabled.value && vm.diaries.value.any { it.body == privateBody } }
+        compose.runOnIdle { vm.setAppLockEnabled(true) }
+        compose.waitUntil(10_000) { vm.appLockEnabled.value }
+        var now = SystemClock.elapsedRealtime()
+        AuthSession.clock = { now }
+        AuthSession.authenticated()
+        // 2분 나가 있다 와도(3분 안) 다시 묻지 않습니다.
+        compose.runOnIdle { vm.onAppBackgrounded() }
+        now += 2 * 60_000L
+        compose.runOnIdle { vm.onAppForegrounded() }
+        compose.waitForIdle()
+        assertEquals(AppLockState.OPEN, vm.lockState.value)
+        // 그 뒤로 3분 넘게 손을 떼면 다시 잠급니다.
+        compose.runOnIdle { vm.onAppBackgrounded() }
+        now += AuthSession.IDLE_LIMIT_MS
+        compose.runOnIdle { vm.onAppForegrounded() }
+        compose.waitUntil(10_000) { vm.lockState.value == AppLockState.LOCKED }
     }
 
     private fun openApp(): MainViewModel {

@@ -143,6 +143,7 @@ import com.codex.appgoodwords.ui.screen.COMBO_PILL_MILLIS
 import com.codex.appgoodwords.ui.screen.ComboSnackbarVisuals
 import com.codex.appgoodwords.ui.screen.AppLockScreen
 import com.codex.appgoodwords.ui.screen.AppLockState
+import com.codex.appgoodwords.ui.screen.AuthSession
 import com.codex.appgoodwords.ui.screen.BookProgressScreen
 import com.codex.appgoodwords.ui.screen.BookReviewScreen
 import com.codex.appgoodwords.ui.screen.PrincipleScreen
@@ -459,11 +460,15 @@ fun AppGoodWordsApp(
 
     val destination = remember(navStack) { parseRoute(navStack.last()) }
     val currentTab = destination.tab
-    var diaryUnlocked by remember(navStack.last(), diaryLockEnabled) { mutableStateOf(false) }
+    // 화면을 옮기거나 돌아올 때마다 다시 묻던 것을, 함께 쓰는 인증([AuthSession])이 살아 있으면 그대로 엽니다(2026-12-16).
+    // 앱 잠금을 막 풀었을 때(lockState가 바뀜)도 다시 봅니다. 그러지 않으면 잠금 화면에서 인증한 직후 일기가 한 번 더 묻습니다.
+    var diaryUnlocked by remember(navStack.last(), diaryLockEnabled, lockState) { mutableStateOf(AuthSession.isValid()) }
     val diaryLocked = diaryLockEnabled && !diaryUnlocked
     DisposableEffect(lifecycleOwner, navStack.last(), diaryLockEnabled) {
         val observer = LifecycleEventObserver { _, event ->
+            // 나가 있는 동안은 가려 둡니다(최근 앱 화면). 돌아오면 3분이 지나지 않았을 때만 다시 엽니다.
             if (event == Lifecycle.Event.ON_STOP) diaryUnlocked = false
+            if (event == Lifecycle.Event.ON_START) diaryUnlocked = AuthSession.isValid()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

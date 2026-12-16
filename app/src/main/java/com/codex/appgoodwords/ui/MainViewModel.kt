@@ -96,6 +96,7 @@ import com.codex.appgoodwords.data.TodoDraft
 import com.codex.appgoodwords.data.TodoEntity
 import com.codex.appgoodwords.data.TodoToggle
 import com.codex.appgoodwords.ui.screen.AppLockState
+import com.codex.appgoodwords.ui.screen.AuthSession
 import com.codex.appgoodwords.ui.screen.HomeQuote
 import com.codex.appgoodwords.ui.screen.HomeQuoteSwipe
 import com.codex.appgoodwords.widget.QuoteWidget
@@ -1165,6 +1166,9 @@ class MainViewModel(
         _lockState.value = AppLockState.OPEN
     }
 
+    /** 잠가야 하는지. 켜져 있고, 함께 쓰는 인증([AuthSession])이 끝났을 때만입니다. */
+    private fun shouldLock(enabled: Boolean): Boolean = enabled && !AuthSession.isValid()
+
     private val routineDayRange = MutableStateFlow(container.repository.todayRangeMillis())
     val routineTodayCounts = combine(routineChecks, routineDayRange) { checks, range ->
         val (start, end) = range
@@ -1187,7 +1191,8 @@ class MainViewModel(
             container.reminderScheduler.syncDailyCoach(aiSettings, container.dailyCoachCoordinator.state())
             // 기록하던 서비스가 앱과 함께 거둬졌으면 끝나지 않은 걷기가 남습니다. 마지막으로 적은 때로 마무리합니다.
             if (!WalkRecordingService.recording.value) container.walkRepository.finishInterrupted()
-            _lockState.value = if (container.settingsStore.appLockEnabledFlow.first()) {
+            // 같은 프로세스에서 조금 전 인증했으면(예: AI 창에서 풀고 앱으로 옴) 다시 묻지 않습니다.
+            _lockState.value = if (shouldLock(container.settingsStore.appLockEnabledFlow.first())) {
                 AppLockState.LOCKED
             } else {
                 AppLockState.OPEN
@@ -1305,6 +1310,8 @@ class MainViewModel(
         viewModelScope.launch {
             container.settingsStore.setAppLockEnabled(enabled)
             if (!enabled) _lockState.value = AppLockState.OPEN
+            // 켠 사람은 지금 앱을 쓰고 있습니다. 켜자마자 사진 하나 고르고 와도 잠기지 않게, 켠 때부터 3분을 셉니다.
+            if (enabled) AuthSession.authenticated()
         }
     }
 
@@ -1318,8 +1325,9 @@ class MainViewModel(
         if (leftAtMillis != 0L && awayMillis >= RESHUFFLE_AFTER_MS) {
             reshuffleContent()
         }
-        // 잠깐 사진을 고르러 나갔다 온 것까지 잠그면 성가십니다. 오래 비웠을 때만 다시 잠급니다.
-        if (leftAtMillis != 0L && awayMillis >= LOCK_AFTER_MS && appLockEnabled.value) {
+        // 마지막으로 누른 뒤 3분이 지났으면(나가 있던 시간 포함) 다시 잠급니다(사용자가 정함, 2026-12-16).
+        // 전에는 "1분 넘게 나가 있었으면"이었습니다. 이제는 쓰는 동안 잠깐 나갔다 오는 것으로는 잠기지 않고, 손을 뗀 채 두면 잠깁니다.
+        if (leftAtMillis != 0L && appLockEnabled.value && shouldLock(true)) {
             _lockState.value = AppLockState.LOCKED
         }
         leftAtMillis = 0L
@@ -2250,13 +2258,6 @@ class MainViewModel(
          * 길게 잡으면 아침에 열어도 어제와 같은 차례가 나옵니다.
          */
         const val RESHUFFLE_AFTER_MS = 10 * 60 * 1000L
-
-        /**
-         * 이만큼 넘게 앱을 떠나 있었으면 다시 잠급니다.
-         *
-         * 짧게 잡으면 사진을 고르러 갤러리에 다녀올 때마다 잠기고, 길게 잡으면 잠가 둔 뜻이 없습니다.
-         */
-        const val LOCK_AFTER_MS = 60 * 1000L
 
         /** 걸음 수를 다시 읽는 가장 짧은 사이. */
         const val WALK_REFRESH_GAP_MS = 60 * 1000L
