@@ -1631,7 +1631,6 @@ async function sendAttachment(request, method, id, response) {
       "Cache-Control": "public, max-age=31536000, immutable",
       // 서버가 정한 형식으로만 열리게 합니다. 브라우저가 다시 추측하면 막은 보람이 없습니다.
       "X-Content-Type-Options": "nosniff",
-      "Access-Control-Allow-Origin": "*",
     },
   });
 }
@@ -3725,23 +3724,21 @@ function tooLargeJson() {
   return new HttpError(413, `요청이 너무 큽니다. ${Math.floor(jsonMaxBytes / 1024 / 1024)}MB까지 됩니다.`);
 }
 
+/*
+ * CORS 머리는 붙이지 않습니다(보안 점검, 2026-12-16, 사용자가 정함). 웹 화면은 이 서버가 같은 주소로 내주고 앱은
+ * 브라우저가 아니라 필요 없습니다. `*`로 열어 두면 다른 사이트의 스크립트도 키만 알면 이 API를 읽을 수 있습니다.
+ */
 function sendJson(response, statusCode, payload) {
   const body = JSON.stringify(payload, null, 2);
   response.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
+    "X-Content-Type-Options": "nosniff",
   });
   response.end(body);
 }
 
 function sendNoContent(response) {
-  response.writeHead(204, {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
-  });
+  response.writeHead(204);
   response.end();
 }
 

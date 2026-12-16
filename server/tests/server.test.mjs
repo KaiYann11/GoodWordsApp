@@ -447,6 +447,27 @@ describe("요청 크기 상한", () => {
   });
 });
 
+describe("CORS", () => {
+  // 사용자가 정함(2026-12-16): 다른 사이트에서 이 API를 부르지 못하게 CORS 머리를 붙이지 않습니다.
+  it("API와 첨부와 미리 묻기(OPTIONS)에 CORS 허락 머리가 없다", async () => {
+    const origin = { Origin: "https://evil.example" };
+    const responses = [
+      await fetch(`${baseUrl}/api/snapshot`, { headers: { ...origin, "X-API-Key": apiKey } }),
+      await fetch(`${baseUrl}/api/health`, { headers: origin }),
+      await fetch(`${baseUrl}/api/snapshot`, {
+        method: "OPTIONS",
+        headers: { ...origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-api-key" },
+      }),
+    ];
+    for (const response of responses) {
+      assert.equal(response.headers.get("access-control-allow-origin"), null, response.url);
+      assert.equal(response.headers.get("access-control-allow-headers"), null, response.url);
+      await response.arrayBuffer();
+    }
+    assert.equal(responses[0].status, 200, "같은 주소의 웹·앱은 그대로 됩니다");
+  });
+});
+
 describe("화면 보안 머리", () => {
   it("화면은 이 서버의 스크립트만 돌고 다른 사이트의 틀에 들어가지 않는다", async () => {
     for (const path of ["/", "/app.js", "/없는-화면"]) {
