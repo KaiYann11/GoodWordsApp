@@ -1,30 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   테마 아이콘(안드로이드 13+). 시스템이 배경화면 색으로 물들이므로 한 가지 색으로만 그립니다.
-  앞면(ic_launcher_foreground)과 같은 모양이어야 두 아이콘이 같은 앱으로 보입니다.
+  앞면(ic_launcher_foreground — 웃는 빨간 해)과 같은 해·빛살이고, 얼굴은 한 색으로는 보이지 않아 뺐습니다.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.05" android:scaleY="1.05">
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M54.00,29.00L54.00,25.00" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M71.68,36.32L74.51,33.49" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M79.00,54.00L83.00,54.00" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M71.68,71.68L74.51,74.51" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M54.00,79.00L54.00,83.00" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M36.32,71.68L33.49,74.51" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M29.00,54.00L25.00,54.00" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M36.32,36.32L33.49,33.49" />
     <path
         android:fillColor="#000000"
-        android:pathData="M31.5,45a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" />
-    <path
-        android:fillColor="#000000"
-        android:pathData="M50.5,46C50.5,58 44.5,64 38,67L34,58C40,56 43.5,52 43.5,46Z" />
-
-    <path
-        android:fillColor="#000000"
-        android:pathData="M57.5,45a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" />
-    <path
-        android:fillColor="#000000"
-        android:pathData="M76.5,46C76.5,58 70.5,64 64,67L60,58C66,56 69.5,52 69.5,46Z" />
-
-    <path
-        android:fillColor="#000000"
-        android:fillAlpha="0.5"
-        android:pathData="M40.5,74h27a2.5,2.5 0 0,1 0,5h-27a2.5,2.5 0 0,1 0,-5Z" />
+        android:pathData="M35.0,54.0a19,19 0 1,0 38,0a19,19 0 1,0 -38,0Z" />
+    </group>
 </vector>

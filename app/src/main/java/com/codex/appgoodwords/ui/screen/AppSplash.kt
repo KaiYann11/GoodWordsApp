@@ -146,7 +146,7 @@ private fun SplashScene(t: Float, modifier: Modifier = Modifier) {
         // 따옴표. 휴대폰의 시작 화면과 같은 크기·자리에서 시작해 작아지며 떠오릅니다.
         val rise = easeOut(part(t, 0f, 0.45f))
         Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.splash_quote),
             contentDescription = null,
             modifier = Modifier
                 .align(Alignment.Center)

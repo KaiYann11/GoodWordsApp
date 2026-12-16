@@ -1,44 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  런처 아이콘의 앞면.
+  런처 아이콘의 앞면: 웃는 빨간 해(1.42.1 — 사용자가 고름, 2026-12-16 "귀여운 빨간 태양으로").
+  둥근 빛살 여덟 개, 감은 눈·작은 미소·분홍 볼, 왼쪽 위에 작은 빛. 바탕은 크림(@color/launcher_background).
 
-  앱의 한가운데는 "남겨 둔 좋은 글귀"입니다. 그래서 따옴표 하나만 크게 둡니다.
-  전에는 해·카드 두 장·책갈피·따옴표·밑줄이 다 들어 있었는데, 런처에서 48dp로 줄면
-  무엇인지 알아볼 수 없게 뭉갭니다. 작게 보이는 것이 이 그림의 본래 크기입니다.
-
-  적응형 아이콘은 108 화폭 가운데 지름 66(반지름 33) 원만 항상 보입니다.
-  런처마다 원·둥근 사각으로 다르게 잘라내므로, 모든 그림을 그 원 안에 둡니다.
-
-  오른쪽 따옴표만 다른 색인 이유는, 같은 색 두 개는 덩어리로 붙어 보이기 때문입니다.
+  적응형 아이콘은 108 화폭 가운데 지름 66(반지름 33) 원만 늘 보입니다. 빛살 끝은 반지름 33.7(5% 키움)로, 원으로 자르는 런처에서도 보이는 72 안입니다.
+  런처에서 48dp로 줄어도 해와 얼굴이 알아보이도록 선을 굵게(빛살 6.2, 얼굴 2.4) 둡니다.
+  모양은 Claude가 scratchpad의 gen.py 한 목록에서 이 파일과 테마 아이콘(ic_launcher_monochrome)을 함께 만들었습니다.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!--
-      왼쪽 따옴표: 동그라미와 꼬리.
-      꼬리는 왼쪽 아래로 내려갑니다. 오른쪽으로 흘리면 따옴표가 아니라 물방울로 보입니다.
-    -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.05" android:scaleY="1.05">
     <path
-        android:fillColor="#FFF6E4"
-        android:pathData="M31.5,45a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" />
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M54.00,29.00L54.00,25.00" />
     <path
-        android:fillColor="#FFF6E4"
-        android:pathData="M50.5,46C50.5,58 44.5,64 38,67L34,58C40,56 43.5,52 43.5,46Z" />
-
-    <!-- 오른쪽 따옴표. -->
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M71.68,36.32L74.51,33.49" />
     <path
-        android:fillColor="#FF9E7A"
-        android:pathData="M57.5,45a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" />
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M79.00,54.00L83.00,54.00" />
     <path
-        android:fillColor="#FF9E7A"
-        android:pathData="M76.5,46C76.5,58 70.5,64 64,67L60,58C66,56 69.5,52 69.5,46Z" />
-
-    <!-- 글줄 하나. 따옴표만 두면 위쪽으로 쏠려서 아래를 받쳐 줍니다. -->
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M71.68,71.68L74.51,74.51" />
     <path
-        android:fillColor="#FFF6E4"
-        android:fillAlpha="0.5"
-        android:pathData="M40.5,74h27a2.5,2.5 0 0,1 0,5h-27a2.5,2.5 0 0,1 0,-5Z" />
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M54.00,79.00L54.00,83.00" />
+    <path
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M36.32,71.68L33.49,74.51" />
+    <path
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M29.00,54.00L25.00,54.00" />
+    <path
+        android:strokeColor="#F2703F"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M36.32,36.32L33.49,33.49" />
+    <path
+        android:fillColor="#E8483A"
+        android:pathData="M35.0,54.0a19,19 0 1,0 38,0a19,19 0 1,0 -38,0Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.38"
+        android:pathData="M43.6,44.2a3.1,2.2 -40 1,0 6.2,0a3.1,2.2 -40 1,0 -6.2,0Z" />
+    <path
+        android:fillColor="#FF8E8E"
+        android:fillAlpha="0.85"
+        android:pathData="M39.2,58.6a3.6,2.4 0 1,0 7.2,0a3.6,2.4 0 1,0 -7.2,0Z" />
+    <path
+        android:fillColor="#FF8E8E"
+        android:fillAlpha="0.85"
+        android:pathData="M61.6,58.6a3.6,2.4 0 1,0 7.2,0a3.6,2.4 0 1,0 -7.2,0Z" />
+    <path
+        android:strokeColor="#7A221C"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M43.4,53.6Q46.6,49.4 49.8,53.6" />
+    <path
+        android:strokeColor="#7A221C"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M58.2,53.6Q61.4,49.4 64.6,53.6" />
+    <path
+        android:strokeColor="#7A221C"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M50.6,59.2Q54,62.8 57.4,59.2" />
+    </group>
 </vector>
