@@ -65,6 +65,8 @@ object AppLock {
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    // 어디서 풀었든 앱 전체가 함께 씁니다(2026-12-16). 3분 동안 손을 떼기 전까지는 다른 곳도 다시 묻지 않습니다.
+                    AuthSession.authenticated()
                     onUnlocked()
                 }
 

@@ -66,7 +66,9 @@ class AiTalkActivity : FragmentActivity() {
             AppGoodWordsTheme {
                 val states by container.settingsStore.aiTalkStatesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
                 val lock by container.settingsStore.appLockEnabledFlow.collectAsStateWithLifecycle(initialValue = null)
-                var unlocked by rememberSaveable { mutableStateOf(false) }
+                // 조금 전 앱이나 다른 창에서 인증했으면(3분 안) 다시 묻지 않습니다(2026-12-16). 저장해 두지 않습니다(rememberSaveable 아님):
+                // 앱이 거둬졌다 되살아날 때 "풀림"이 따라오면 잠금을 건너뜁니다. 화면을 돌릴 때는 방금 인증한 것이 살아 있어 묻지 않습니다.
+                var unlocked by remember { mutableStateOf(AuthSession.isValid()) }
                 var input by rememberSaveable { mutableStateOf("") }
                 var snapshot by remember { mutableStateOf<AppDataSnapshot?>(null) }
                 var answers by remember { mutableStateOf(emptyList<String>()) }
@@ -102,7 +104,7 @@ class AiTalkActivity : FragmentActivity() {
                     finish()
                 }
                 ModalBottomSheet(onDismissRequest = ::later, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                    Column(Modifier.navigationBarsPadding().consumeWindowInsets(WindowInsets.navigationBars).imePadding()) {
+                    Column(Modifier.countsAsActivity().navigationBarsPadding().consumeWindowInsets(WindowInsets.navigationBars).imePadding()) {
                         if (!allowed) {
                             if (lock == true) CompositionLocalProvider(LocalContext provides this@AiTalkActivity) {
                                 AppLockScreen(onUnlocked = { unlocked = true })
@@ -131,7 +133,7 @@ class AiTalkActivity : FragmentActivity() {
                                         val needsLock = state.actions.any { it.selected && it.kind == AiTalkKind.DIARY_APPEND } &&
                                             container.settingsStore.diaryLockEnabledFlow.first()
                                         AiTalkApproval.request(needsLock,
-                                            authenticate = { success, failure -> AppLock.authenticate(this@AiTalkActivity,
+                                            authenticate = { success, failure -> if (AuthSession.isValid()) success() else AppLock.authenticate(this@AiTalkActivity,
                                                 onUnlocked = success, onFailed = { failure() }, title = "일기 잠금 확인") },
                                             execute = { granted -> apply(granted) }, offerWithoutDiary = { skipDiary = true })
                                     }

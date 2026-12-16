@@ -5,6 +5,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
     </style>
+    <!-- 앱을 처음 열 때의 창(2026-12-16). Android 12부터는 values-v31이 청록 시작 화면을 더합니다. 그 전에는 앱 안 장면만 보입니다. -->
+    <style name="Theme.AppGoodWords.Starting" parent="Theme.AppGoodWords" />
     <style name="Theme.AppGoodWords.AiSort" parent="Theme.AppGoodWords">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

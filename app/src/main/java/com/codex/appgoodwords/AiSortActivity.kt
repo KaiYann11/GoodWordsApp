@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.codex.appgoodwords.data.*
 import com.codex.appgoodwords.ui.screen.AiSortReview
 import com.codex.appgoodwords.ui.screen.AppLockScreen
+import com.codex.appgoodwords.ui.screen.AuthSession
+import com.codex.appgoodwords.ui.screen.countsAsActivity
 import com.codex.appgoodwords.ui.theme.AppGoodWordsTheme
 import com.codex.appgoodwords.work.AppNotifications
 import kotlinx.coroutines.NonCancellable
@@ -84,7 +86,7 @@ open class AiSortActivity : FragmentActivity() {
                             AppLockScreen(onUnlocked = { unlocked = true })
                         }
                     } else if (state != null && item != null) {
-                        Column(Modifier.navigationBarsPadding().imePadding()) {
+                        Column(Modifier.countsAsActivity().navigationBarsPadding().imePadding()) {
                             if (error.isNotBlank()) Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                             if (!AppNotifications.hasNotificationPermission(this@AiSortActivity)) {
                                 Text("알림이 꺼져 있습니다. 나중에 임시저장소의 ‘AI로 정리’에서 이어 볼 수 있습니다.",
@@ -184,6 +186,12 @@ open class AiSortActivity : FragmentActivity() {
         resumed = false
         AiSortCoordinator.visible(token, null)
         super.onPause()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 조금 전 앱이나 다른 창에서 인증했으면(3분 안) 다시 묻지 않습니다(2026-12-16).
+        if (AuthSession.isValid()) unlocked = true
     }
 
     override fun onStop() {
