@@ -64,6 +64,15 @@ object AppNotifications {
     const val extraOpenDailyCoachTalk = "extra_open_daily_coach_talk"
     /** 하루 마무리 화면을 엽니다(마무리 알림을 눌렀을 때). */
     const val extraOpenDayClose = "extra_open_day_close"
+    /**
+     * 되새김 알림(원칙·금지·행복한 순간·목표, 사용자가 정함, 2026-12-17). 따로 두어 휴대폰 설정에서 이것만 끄거나 조용히 할 수 있습니다.
+     * 잠금 화면에는 무엇을 되새길 차례인지만 보이고 글은 폰을 풀어야 보입니다.
+     */
+    const val recallChannelId = "good_words_recall"
+    /** 되새김 알림을 누르면 그 기록이 사는 화면(원칙·금지 칸의 그 줄, 행복한 순간, 목표)으로 데려갑니다. */
+    const val extraOpenRecallId = "extra_open_recall_id"
+    private const val RECALL_TAG = "recall"
+    private const val recallNotificationId = 9_050
 
     fun createNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -144,6 +153,17 @@ object AppNotifications {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "시각을 정한 루틴을 30분 전에, 지나도 안 했으면 1시간마다 세 번까지 알려 주는 알람"
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+            }
+        )
+
+        manager.createNotificationChannel(
+            NotificationChannel(
+                recallChannelId,
+                "${context.getString(R.string.app_name)} 되새김",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "적어 둔 원칙·금지·행복한 순간·목표를 정한 간격마다 하나씩 다시 보여 주는 알림"
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             }
         )
@@ -250,6 +270,7 @@ object AppNotifications {
                 if (lockScreenVisible) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
             )
             .setPublicVersion(publicVersion)
+            .concealed(!lockScreenVisible && lockScreenShowing(context), "오늘의 한마디", "새 한마디가 도착했습니다")
             .build()
 
         NotificationManagerCompat.from(context).notify(coachNotificationId, notification)
@@ -305,6 +326,7 @@ object AppNotifications {
                 if (lockScreenVisible) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
             )
             .setPublicVersion(publicVersion)
+            .concealed(!lockScreenVisible && lockScreenShowing(context), "오늘의 한마디", "코치가 답했습니다")
             .build()
 
         NotificationManagerCompat.from(context).notify(coachNotificationId, notification)
@@ -515,6 +537,7 @@ object AppNotifications {
             )
             .setAutoCancel(true)
             .setSilent(!settings.notificationSoundEnabled)
+            .concealed(!settings.lockScreenVisible && lockScreenShowing(context), "오늘의 글귀", "새 글귀가 왔어요")
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -588,6 +611,7 @@ object AppNotifications {
             )
             .setAutoCancel(true)
             .setSilent(!settings.notificationSoundEnabled)
+            .concealed(!settings.lockScreenVisible && lockScreenShowing(context), "루틴", "해 볼 루틴이 있어요")
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -702,6 +726,68 @@ object AppNotifications {
 
         NotificationManagerCompat.from(context).notify(9_006, notification)
     }
+
+    /**
+     * 되새김 알림 하나. 새것이 오면 앞의 것을 덮어씁니다 — 하루에 여러 번 오는 것이라 쌓이면 알림 칸을 메웁니다.
+     *
+     * 잠금 화면에는 늘 [com.codex.appgoodwords.data.RecallMessage.publicText]만 보입니다(글귀 알림의 "잠금화면 알림 내용 공개"와
+     * 상관없이 — 금지·행복한 순간은 사적인 글이라 사용자가 숨기기를 골랐습니다, 2026-12-17). 읽음·노출로 세지 않습니다.
+     */
+    fun showRecallNotification(
+        context: Context,
+        item: ContentItemEntity,
+        message: com.codex.appgoodwords.data.RecallMessage,
+        soundEnabled: Boolean
+    ) {
+        if (!hasNotificationPermission(context)) return
+        val openIntent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(extraOpenRecallId, item.id)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            recallNotificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val publicVersion = NotificationCompat.Builder(context, recallChannelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("되새김")
+            .setContentText(message.publicText)
+            .build()
+        val notification = NotificationCompat.Builder(context, recallChannelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(message.title)
+            .setContentText(message.text.lineSequence().firstOrNull().orEmpty())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setSilent(!soundEnabled)
+            .concealed(lockScreenShowing(context), "되새김", message.publicText)
+            .build()
+        NotificationManagerCompat.from(context).notify(RECALL_TAG, recallNotificationId, notification)
+    }
+
+    /**
+     * 잠금 화면이 떠 있는지(PIN이든 밀어서 열기든). 알림을 올리는 때에 잠겨 있으면 글을 싣지 않은 알림으로 올립니다.
+     *
+     * 휴대폰 기본 설정("잠금 화면에 민감한 내용 표시" 켜짐)은 앱이 붙인 VISIBILITY_PRIVATE와 publicVersion을 이깁니다 — 1.43.0
+     * 에뮬레이터에서 PIN 잠금 화면에 되새김 알림 글이 그대로 보였고, 채널의 잠금 화면 표시도 앱이 정한 값은 쓰이지 않았습니다.
+     * 그래서 숨겨야 할 때는 처음부터 글 없이 올립니다. 잠긴 채 온 알림은 풀어도 그대로이고, 누르면 그 글로 갑니다
+     * (사용자가 정함, 2026-12-17 — 되새김은 늘, 글귀·루틴·한마디는 "잠금화면 알림 내용 공개"를 껐을 때).
+     */
+    internal fun lockScreenShowing(context: Context): Boolean =
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /** [conceal]이면 제목·글을 무엇이 왔는지만 말하는 것으로 바꾸고 펼친 글을 뺍니다. 빌더의 맨 끝에서 부릅니다. */
+    private fun NotificationCompat.Builder.concealed(conceal: Boolean, title: String, text: String): NotificationCompat.Builder =
+        if (!conceal) this else setContentTitle(title)
+            .setContentText(text)
+            .setStyle(null)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
     private fun contentChannelFor(settings: ReminderSettings): String {
         return if (settings.notificationSoundEnabled) contentChannelId else contentSilentChannelId

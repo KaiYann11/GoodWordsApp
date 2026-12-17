@@ -65,6 +65,13 @@ class AppGoodWordsApplication : Application() {
                 .collectLatest { container.aiSort.prune() }
         }
 
+        // 되새김 알림(1.43.0)의 알람. 앱이 켜질 때와 설정이 바뀔 때 한자리에서 다시 겁니다 — 다음 차례는 늘 같은 셈이라 덮어써도 됩니다.
+        applicationScope.launch {
+            container.settingsStore.recallSettingsFlow
+                .distinctUntilChanged()
+                .collectLatest { container.recallAlarm.sync(it) }
+        }
+
         // 시각을 정한 루틴의 알람(사용자가 정함, 2026-11-17). 앱이 떠 있는 동안 루틴·체크가 바뀔 때마다 다시 겁니다 —
         // 앱·위젯·알림에서 체크해도, 동기화·가져오기로 루틴이 바뀌어도 같은 자리에서 잡습니다.
         applicationScope.launch {

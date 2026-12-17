@@ -131,6 +131,11 @@ class AppContainer(
         RoutineAlarm(appContext)
     }
 
+    /** 되새김 알림(원칙·금지·행복한 순간·목표, 1.43.0)의 알람. 설정이 바뀌면 앱이 다시 겁니다([AppGoodWordsApplication]). */
+    val recallAlarm: com.codex.appgoodwords.work.RecallAlarm by lazy {
+        com.codex.appgoodwords.work.RecallAlarm(appContext)
+    }
+
     val appDataExporter: AppDataExporter by lazy {
         AppDataExporter(appContext)
     }

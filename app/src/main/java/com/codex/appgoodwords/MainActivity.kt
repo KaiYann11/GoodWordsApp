@@ -154,6 +154,12 @@ class MainActivity : FragmentActivity() {
             intent?.removeExtra(AppNotifications.extraTodoId)
             viewModel.handleOpenTodoRequest(todoId)
         }
+        // 되새김 알림을 누르면 그 기록이 사는 화면으로(1.43.0). 한 번 쓰고 지웁니다.
+        val recallId = intent?.getLongExtra(AppNotifications.extraOpenRecallId, 0L) ?: 0L
+        if (recallId > 0L) {
+            intent?.removeExtra(AppNotifications.extraOpenRecallId)
+            viewModel.handleOpenRecallRequest(recallId)
+        }
         if (contentId > 0L) {
             viewModel.handleOpenItemRequest(
                 itemId = contentId,

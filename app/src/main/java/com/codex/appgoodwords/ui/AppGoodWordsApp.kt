@@ -347,6 +347,8 @@ fun AppGoodWordsApp(
     val openWalkRequest by viewModel.openWalkRequest.collectAsStateWithLifecycle()
     val openRoutineRequest by viewModel.openRoutineRequest.collectAsStateWithLifecycle()
     val openTodoRequest by viewModel.openTodoRequest.collectAsStateWithLifecycle()
+    val openRecallRequest by viewModel.openRecallRequest.collectAsStateWithLifecycle()
+    val recallSettings by viewModel.recallSettings.collectAsStateWithLifecycle()
     val themeMode by AppThemeState.mode.collectAsStateWithLifecycle()
     val openedDayDigest by viewModel.openedDayDigest.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
@@ -1028,6 +1030,24 @@ fun AppGoodWordsApp(
         val todoId = openTodoRequest ?: return@LaunchedEffect
         navStack = listOf(tabRoute(AppTab.HOME), focusRoute(SearchKind.TODO, todoId))
         viewModel.consumeOpenTodoRequest()
+    }
+
+    // 되새김 알림을 눌러 왔으면 그 기록이 사는 자리로(1.43.0): 원칙·금지는 루틴 탭 그 칸의 그 줄, 행복한 순간·목표는 제 화면.
+    // 목록이 아직 안 읽혔으면 읽힐 때까지 기다립니다. 지워진 기록이면 홈에 둡니다. 뒤로 가면 홈입니다.
+    LaunchedEffect(openRecallRequest, allItems) {
+        val itemId = openRecallRequest ?: return@LaunchedEffect
+        if (allItems.isEmpty()) return@LaunchedEffect
+        val item = allItems.firstOrNull { it.id == itemId }
+        val route = when {
+            item == null -> null
+            item.type == ContentType.PRINCIPLE -> focusRoute(SearchKind.PRINCIPLE, item.id)
+            item.type == ContentType.NOT_TO_DO -> focusRoute(SearchKind.NOT_TO_DO, item.id)
+            item.type.isHappy -> happyRoute(item.id)
+            item.type.isGoal -> goalRoute(item.id)
+            else -> detailRoute(AppTab.LIBRARY, item.id)
+        }
+        navStack = listOfNotNull(tabRoute(AppTab.HOME), route)
+        viewModel.consumeOpenRecallRequest()
     }
 
     // 루틴 알람을 눌러 왔으면 루틴 탭의 그 루틴으로. 검색에서 고른 것처럼 그 자리로 굴려 주고 잠깐 강조합니다. 뒤로 가면 홈입니다.
@@ -2794,6 +2814,13 @@ fun AppGoodWordsApp(
                             onCheckAiModels = { provider -> viewModel.checkAiModels(provider) },
                             // 켜기 전에 무엇이 나가는지 눈으로 볼 수 있어야 합니다.
                             onPreviewCoachPrompt = { viewModel.previewDailyCoachPrompt() },
+                            recallSettings = recallSettings,
+                            onRecallSettingsChanged = viewModel::updateRecallSettings,
+                            onSendRecallNow = {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(viewModel.sendRecallNow() ?: "되새김 알림 하나를 보냈습니다.")
+                                }
+                            },
                             canScheduleExactAlarms = canScheduleExactAlarms,
                             onOpenExactAlarmSettings = {
                                 viewModel.exactAlarmSettingsIntent()?.let(context::startActivity)
