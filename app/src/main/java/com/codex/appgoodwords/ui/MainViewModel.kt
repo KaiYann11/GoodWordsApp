@@ -11,6 +11,7 @@ import com.codex.appgoodwords.ui.screen.QuoteRotationChange
 import com.codex.appgoodwords.data.QuoteRotation
 import com.codex.appgoodwords.ui.theme.AppThemeState
 import com.codex.appgoodwords.ui.theme.ThemeMode
+import com.codex.appgoodwords.ui.theme.ThemePalette
 import com.codex.appgoodwords.data.AiFeedbackSettings
 import com.codex.appgoodwords.data.AiModelRefreshState
 import com.codex.appgoodwords.data.AiModelRepository
@@ -1334,6 +1335,12 @@ class MainViewModel(
     fun setThemeMode(mode: ThemeMode) {
         AppThemeState.mode.value = mode
         viewModelScope.launch { container.settingsStore.setThemeMode(mode.name) }
+    }
+
+    /** 화면의 색(사용자가 정함, 2026-12-17). 밝기처럼 상태부터 바꾸고 저장합니다. */
+    fun setThemePalette(palette: ThemePalette) {
+        AppThemeState.palette.value = palette
+        viewModelScope.launch { container.settingsStore.setThemePalette(palette.name) }
     }
 
     fun setAppLockEnabled(enabled: Boolean) {

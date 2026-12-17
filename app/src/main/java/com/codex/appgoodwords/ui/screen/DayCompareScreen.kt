@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import com.codex.appgoodwords.ui.theme.LocalBrand
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -48,7 +49,6 @@ import com.codex.appgoodwords.data.CompareSection
 import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.DayCompareDetails
 import com.codex.appgoodwords.data.DayPair
-import com.codex.appgoodwords.ui.theme.Indigo
 import com.codex.appgoodwords.ui.theme.lightOrDark
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -130,7 +130,7 @@ private fun CompareHeader(pair: DayPair?) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .riseIn(index = 0, shadowColor = Indigo.copy(alpha = 0.6f), shape = shape)
+            .riseIn(index = 0, shadowColor = LocalBrand.current.glow.copy(alpha = 0.6f), shape = shape)
             .clip(shape)
             .aurora(
                 base = Brush.verticalGradient(

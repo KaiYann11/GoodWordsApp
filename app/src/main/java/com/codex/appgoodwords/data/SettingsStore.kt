@@ -108,6 +108,8 @@ class SettingsStore(
         val dayClosedDate = stringPreferencesKey("day_closed_date")
         /** 화면 밝기(`ThemeMode` 이름 — 사용자가 정함, 2026-12-09). 이 기기에만 둡니다. 없으면 휴대폰을 따릅니다. */
         val themeMode = stringPreferencesKey("theme_mode")
+        /** 화면의 색(`ThemePalette` 이름 — 사용자가 정함, 2026-12-17). 밝기처럼 이 기기에만 둡니다. 없으면 기본 파랑입니다. */
+        val themePalette = stringPreferencesKey("theme_palette")
         /** 걷기를 하루의 걸음에 한 번 넣었는지([addWalkStepOnce]). 사용자가 뺀 뒤에 다시 넣지 않으려고 둡니다. */
         val walkStepAdded = booleanPreferencesKey("walk_step_added")
         /**
@@ -351,6 +353,17 @@ class SettingsStore(
     suspend fun setThemeMode(name: String) {
         context.dataStore.edit { preferences ->
             preferences[Keys.themeMode] = name
+        }
+    }
+
+    /** 화면의 색 이름(`ThemePalette.name`). 빈 글이면 기본 파랑입니다 — 읽는 쪽이 `ThemePalette.fromCode`로 바꿉니다. */
+    val themePaletteFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[Keys.themePalette].orEmpty()
+    }
+
+    suspend fun setThemePalette(name: String) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.themePalette] = name
         }
     }
 

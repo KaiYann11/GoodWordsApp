@@ -19,6 +19,11 @@ import com.codex.appgoodwords.data.SyncStatus
 import com.codex.appgoodwords.ui.theme.AppGoodWordsTheme
 import com.codex.appgoodwords.ui.theme.LocalDarkTheme
 import com.codex.appgoodwords.ui.theme.ThemeMode
+import com.codex.appgoodwords.ui.theme.ThemePalette
+import com.codex.appgoodwords.ui.theme.LocalBrand
+import com.codex.appgoodwords.ui.theme.SunIconRed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -144,6 +149,61 @@ class SettingsSectionsTest {
         compose.onNodeWithTag(themeModeChipTag(ThemeMode.LIGHT)).performClick()
         compose.waitForIdle()
         assertFalse(darkSeen)
+    }
+
+    @Test
+    fun theSunPaletteRepaintsTheAppAndKeepsTheBrightness() {
+        // 설정 → 화면 → 색(사용자가 정함, 2026-12-17). 해를 고르면 바탕·단추·얼굴색이 곧바로 해의 색이 되고, 밝기는 그대로입니다.
+        var mode by mutableStateOf(ThemeMode.DARK)
+        var palette by mutableStateOf(ThemePalette.BLUE)
+        var primary = Color.Unspecified
+        var glow = Color.Unspecified
+        var darkSeen = false
+        compose.setContent {
+            AppGoodWordsTheme(mode = mode, palette = palette) {
+                primary = MaterialTheme.colorScheme.primary
+                glow = LocalBrand.current.glow
+                darkSeen = LocalDarkTheme.current
+                SettingsScreen(
+                    settings = ReminderSettings(),
+                    serverSyncSettings = ServerSyncSettings(),
+                    syncStatus = SyncStatus(),
+                    categories = emptyList(),
+                    syncBackups = emptyList(),
+                    syncBackupDirectory = "",
+                    notificationsBlocked = false,
+                    onSettingsChanged = {},
+                    onServerSyncSettingsChanged = {},
+                    onSendTestNotification = {},
+                    onResetViewCounts = {},
+                    onExportRequested = {},
+                    onImportRequested = {},
+                    onTestServerConnection = {},
+                    onSyncWithServer = {},
+                    onUploadToServer = {},
+                    onDownloadFromServer = {},
+                    onRestoreBackup = {},
+                    onDeleteCategory = {},
+                    themeMode = mode,
+                    onThemeModeChanged = { mode = it },
+                    themePalette = palette,
+                    onThemePaletteChanged = { palette = it },
+                    section = SettingsSection.DISPLAY,
+                    onSectionChange = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag(themePaletteChipTag(ThemePalette.BLUE)).assertIsSelected()
+        val bluePrimary = primary
+        compose.onNodeWithTag(themePaletteChipTag(ThemePalette.SUN)).performClick()
+        compose.waitForIdle()
+        assertEquals(ThemePalette.SUN, palette)
+        compose.onNodeWithTag(themePaletteChipTag(ThemePalette.SUN)).assertIsSelected()
+        assertTrue("해를 골라도 어둡게는 그대로여야 합니다.", darkSeen)
+        assertTrue("해를 고르면 단추 색이 바뀌어야 합니다.", primary != bluePrimary)
+        assertEquals(SunIconRed, glow)
+        compose.onNodeWithText("해 진 뒤의 따뜻한 밤색", substring = true).assertIsDisplayed()
     }
 
     private fun showSettings(

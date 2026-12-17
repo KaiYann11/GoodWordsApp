@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import com.codex.appgoodwords.ui.theme.LocalBrand
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
@@ -52,7 +54,6 @@ import com.codex.appgoodwords.data.DailyCoachLine
 import com.codex.appgoodwords.data.DailyCoachState
 import com.codex.appgoodwords.data.RoutineNudge
 import com.codex.appgoodwords.ui.theme.Amber
-import com.codex.appgoodwords.ui.theme.Indigo
 import com.codex.appgoodwords.ui.theme.Mint
 import com.codex.appgoodwords.ui.theme.Motion
 import com.codex.appgoodwords.ui.theme.Violet
@@ -211,10 +212,10 @@ fun DailyCoachCard(
                 elevation = (14 * highlight).dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Indigo,
+                ambientColor = LocalBrand.current.glow,
                 spotColor = Violet
             )
-            .glowBorder(progress = sweep, alpha = highlight, shape = shape)
+            .glowBorder(progress = sweep, alpha = highlight, shape = shape, brand = LocalBrand.current.glow)
             .testTag(dailyCoachCardTag),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -475,15 +476,15 @@ private fun NewTipBadge(pulse: Float) {
 /**
  * 카드 둘레를 도는 빛.
  *
- * 색은 앱이 이미 쓰는 넷(파랑·보라·민트·주황)만 씁니다. 새 색을 들이면 이 카드만 다른 앱처럼 보입니다.
+ * 색은 앱이 이미 쓰는 넷(테마의 얼굴색[brand]·보라·민트·주황)만 씁니다. 새 색을 들이면 이 카드만 다른 앱처럼 보입니다.
  * [alpha]가 0이면 아무것도 그리지 않습니다.
  */
-private fun Modifier.glowBorder(progress: Float, alpha: Float, shape: Shape): Modifier =
+private fun Modifier.glowBorder(progress: Float, alpha: Float, shape: Shape, brand: Color): Modifier =
     if (alpha <= 0f) this else drawWithContent {
         drawContent()
         val shift = size.width * 2f * progress
         val brush = Brush.linearGradient(
-            colors = listOf(Indigo, Violet, Mint, Amber, Indigo),
+            colors = listOf(brand, Violet, Mint, Amber, brand),
             start = Offset(shift, 0f),
             end = Offset(shift + size.width, size.height),
             tileMode = TileMode.Mirror

@@ -350,6 +350,7 @@ fun AppGoodWordsApp(
     val openRecallRequest by viewModel.openRecallRequest.collectAsStateWithLifecycle()
     val recallSettings by viewModel.recallSettings.collectAsStateWithLifecycle()
     val themeMode by AppThemeState.mode.collectAsStateWithLifecycle()
+    val themePalette by AppThemeState.palette.collectAsStateWithLifecycle()
     val openedDayDigest by viewModel.openedDayDigest.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val feedbackNotes by viewModel.feedbackNotes.collectAsStateWithLifecycle()
@@ -2805,6 +2806,8 @@ fun AppGoodWordsApp(
                             },
                             themeMode = themeMode,
                             onThemeModeChanged = viewModel::setThemeMode,
+                            themePalette = themePalette,
+                            onThemePaletteChanged = viewModel::setThemePalette,
                             aiFeedbackSettings = aiFeedbackSettings,
                             onAiFeedbackSettingsChanged = { updated -> viewModel.updateAiFeedbackSettings(updated) },
                             aiModelLists = aiModelLists,
