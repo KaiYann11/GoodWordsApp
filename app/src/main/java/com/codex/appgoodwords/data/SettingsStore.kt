@@ -20,6 +20,16 @@ class SettingsStore(
     private object Keys {
         val aiTalkStates = stringPreferencesKey("ai_talk_states")
         val aiSortStates = stringPreferencesKey("ai_sort_states")
+        /** 되새김 알림([RecallSettings], 1.43.0). 이 기기에만 둡니다 — 동기화 스냅샷과 백업에 넣지 않습니다. */
+        val recallEnabled = booleanPreferencesKey("recall_enabled")
+        val recallKinds = stringPreferencesKey("recall_kinds")
+        val recallIntervalMinutes = intPreferencesKey("recall_interval_minutes")
+        val recallStartHour = intPreferencesKey("recall_start_hour")
+        val recallStartMinute = intPreferencesKey("recall_start_minute")
+        val recallEndHour = intPreferencesKey("recall_end_hour")
+        val recallEndMinute = intPreferencesKey("recall_end_minute")
+        /** 최근에 되새김으로 보여 준 기록의 syncId(오래된 것부터, 줄바꿈으로 나눔). 다음 것을 고를 때 되풀이를 피합니다. */
+        val recallRecent = stringPreferencesKey("recall_recent")
         val remindersEnabled = booleanPreferencesKey("reminders_enabled")
         val intervalMinutes = intPreferencesKey("interval_minutes")
         val legacyIntervalHours = intPreferencesKey("interval_hours")
@@ -406,6 +416,45 @@ class SettingsStore(
         context.dataStore.edit { preferences ->
             val before = AiSort.decode(preferences[Keys.aiSortStates].orEmpty())
             preferences[Keys.aiSortStates] = AiSort.encode(AiSort.prune(change(before)))
+        }
+    }
+
+    val recallSettingsFlow: Flow<RecallSettings> = context.dataStore.data.map { preferences ->
+        val defaults = RecallSettings()
+        RecallSettings(
+            enabled = preferences[Keys.recallEnabled] ?: defaults.enabled,
+            kinds = preferences[Keys.recallKinds]?.let(RecallKind::parse) ?: defaults.kinds,
+            intervalMinutes = (preferences[Keys.recallIntervalMinutes] ?: defaults.intervalMinutes)
+                .coerceAtLeast(RecallSettings.MIN_INTERVAL_MINUTES),
+            startHour = preferences[Keys.recallStartHour] ?: defaults.startHour,
+            startMinute = preferences[Keys.recallStartMinute] ?: defaults.startMinute,
+            endHour = preferences[Keys.recallEndHour] ?: defaults.endHour,
+            endMinute = preferences[Keys.recallEndMinute] ?: defaults.endMinute
+        )
+    }
+
+    suspend fun getRecallSettings(): RecallSettings = recallSettingsFlow.first()
+
+    suspend fun updateRecallSettings(settings: RecallSettings) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.recallEnabled] = settings.enabled
+            preferences[Keys.recallKinds] = RecallKind.encode(settings.kinds)
+            preferences[Keys.recallIntervalMinutes] = settings.effectiveIntervalMinutes
+            preferences[Keys.recallStartHour] = settings.startHour
+            preferences[Keys.recallStartMinute] = settings.startMinute
+            preferences[Keys.recallEndHour] = settings.endHour
+            preferences[Keys.recallEndMinute] = settings.endMinute
+        }
+    }
+
+    suspend fun getRecallRecent(): List<String> =
+        context.dataStore.data.first()[Keys.recallRecent].orEmpty().split('\n').filter { it.isNotBlank() }
+
+    /** 보여 준 것을 최근 목록에 더합니다(읽고 고치고 쓰기를 한 번에). */
+    suspend fun rememberRecall(syncId: String) {
+        context.dataStore.edit { preferences ->
+            val before = preferences[Keys.recallRecent].orEmpty().split('\n').filter { it.isNotBlank() }
+            preferences[Keys.recallRecent] = Recall.remember(before, syncId).joinToString("\n")
         }
     }
 

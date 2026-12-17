@@ -64,6 +64,15 @@ object AppNotifications {
     const val extraOpenDailyCoachTalk = "extra_open_daily_coach_talk"
     /** 하루 마무리 화면을 엽니다(마무리 알림을 눌렀을 때). */
     const val extraOpenDayClose = "extra_open_day_close"
+    /**
+     * 되새김 알림(원칙·금지·행복한 순간·목표, 사용자가 정함, 2026-12-17). 따로 두어 휴대폰 설정에서 이것만 끄거나 조용히 할 수 있습니다.
+     * 잠금 화면에는 무엇을 되새길 차례인지만 보이고 글은 폰을 풀어야 보입니다.
+     */
+    const val recallChannelId = "good_words_recall"
+    /** 되새김 알림을 누르면 그 기록이 사는 화면(원칙·금지 칸의 그 줄, 행복한 순간, 목표)으로 데려갑니다. */
+    const val extraOpenRecallId = "extra_open_recall_id"
+    private const val RECALL_TAG = "recall"
+    private const val recallNotificationId = 9_050
 
     fun createNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -144,6 +153,17 @@ object AppNotifications {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "시각을 정한 루틴을 30분 전에, 지나도 안 했으면 1시간마다 세 번까지 알려 주는 알람"
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+            }
+        )
+
+        manager.createNotificationChannel(
+            NotificationChannel(
+                recallChannelId,
+                "${context.getString(R.string.app_name)} 되새김",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "적어 둔 원칙·금지·행복한 순간·목표를 정한 간격마다 하나씩 다시 보여 주는 알림"
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             }
         )
@@ -701,6 +721,49 @@ object AppNotifications {
             .build()
 
         NotificationManagerCompat.from(context).notify(9_006, notification)
+    }
+
+    /**
+     * 되새김 알림 하나. 새것이 오면 앞의 것을 덮어씁니다 — 하루에 여러 번 오는 것이라 쌓이면 알림 칸을 메웁니다.
+     *
+     * 잠금 화면에는 늘 [com.codex.appgoodwords.data.RecallMessage.publicText]만 보입니다(글귀 알림의 "잠금화면 알림 내용 공개"와
+     * 상관없이 — 금지·행복한 순간은 사적인 글이라 사용자가 숨기기를 골랐습니다, 2026-12-17). 읽음·노출로 세지 않습니다.
+     */
+    fun showRecallNotification(
+        context: Context,
+        item: ContentItemEntity,
+        message: com.codex.appgoodwords.data.RecallMessage,
+        soundEnabled: Boolean
+    ) {
+        if (!hasNotificationPermission(context)) return
+        val openIntent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(extraOpenRecallId, item.id)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            recallNotificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val publicVersion = NotificationCompat.Builder(context, recallChannelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("되새김")
+            .setContentText(message.publicText)
+            .build()
+        val notification = NotificationCompat.Builder(context, recallChannelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(message.title)
+            .setContentText(message.text.lineSequence().firstOrNull().orEmpty())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setSilent(!soundEnabled)
+            .build()
+        NotificationManagerCompat.from(context).notify(RECALL_TAG, recallNotificationId, notification)
     }
 
     private fun contentChannelFor(settings: ReminderSettings): String {

@@ -146,6 +146,23 @@ class ReminderScheduleTest {
 
     private val seoul = ZoneId.of("Asia/Seoul")
 
+    @Test
+    fun recallUsesItsOwnIntervalAndWindow() {
+        // 되새김 알림(1.43.0)은 글귀 알림과 간격·시간이 따로다. 09:00부터 3시간이면 09·12·15·18·21시.
+        val recall = com.codex.appgoodwords.data.RecallSettings(enabled = true, intervalMinutes = 180)
+
+        assertEquals("10:00 → 12:00", Duration.ofMinutes(120), ReminderSchedule.nextRecallDelay(recall, at("2026-12-17T10:00")))
+        assertEquals("12:00 정각이면 다음 칸", Duration.ofMinutes(180), ReminderSchedule.nextRecallDelay(recall, at("2026-12-17T12:00")))
+        assertEquals("21:00 뒤면 내일 09:00", Duration.ofMinutes(11 * 60 + 30), ReminderSchedule.nextRecallDelay(recall, at("2026-12-17T21:30")))
+    }
+
+    @Test
+    fun recallIntervalNeverGoesBelowThirtyMinutes() {
+        val recall = com.codex.appgoodwords.data.RecallSettings(enabled = true, intervalMinutes = 5)
+
+        assertEquals(Duration.ofMinutes(30), ReminderSchedule.nextRecallDelay(recall, at("2026-12-17T09:00")))
+    }
+
     private fun at(text: String): LocalDateTime = LocalDateTime.parse(text)
 
     private fun millis(text: String, zone: ZoneId = seoul): Long =

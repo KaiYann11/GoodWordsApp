@@ -81,6 +81,8 @@ import com.codex.appgoodwords.data.DailyStep
 import com.codex.appgoodwords.data.HealthConnection
 import com.codex.appgoodwords.data.Walking
 import com.codex.appgoodwords.data.GrowthCadence
+import com.codex.appgoodwords.data.RecallKind
+import com.codex.appgoodwords.data.RecallSettings
 import com.codex.appgoodwords.data.ReminderSettings
 import com.codex.appgoodwords.data.ReportPeriod
 import com.codex.appgoodwords.data.ServerSyncSettings
@@ -235,6 +237,10 @@ fun SettingsScreen(
      */
     canScheduleExactAlarms: Boolean = true,
     onOpenExactAlarmSettings: () -> Unit = {},
+    /** 되새김 알림(원칙·금지·행복한 순간·목표, 1.43.0). 이 기기에만 둡니다. */
+    recallSettings: RecallSettings = RecallSettings(),
+    onRecallSettingsChanged: (RecallSettings) -> Unit = {},
+    onSendRecallNow: () -> Unit = {},
     /** 하루의 축으로 삼을 걸음. 고른 차례가 그대로 홈 카드의 차례입니다. */
     dailySteps: List<DailyStep> = DailyStep.DEFAULTS,
     onDailyStepsChanged: (List<DailyStep>) -> Unit = {},
@@ -605,6 +611,16 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                    item {
+                        RecallSection(
+                            settings = recallSettings,
+                            notificationsBlocked = notificationsBlocked,
+                            canScheduleExactAlarms = canScheduleExactAlarms,
+                            onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                            onChanged = onRecallSettingsChanged,
+                            onSendNow = onSendRecallNow
+                        )
                     }
                     item {
                         Button(
@@ -1115,6 +1131,138 @@ private fun SyncConfirmDialog(
             }
         }
     )
+}
+
+internal const val recallSwitchTag = "recall_switch"
+internal const val recallSendNowTag = "recall_send_now"
+internal fun recallKindTag(kind: RecallKind): String = "recall_kind_" + kind.name.lowercase()
+internal fun recallIntervalTag(minutes: Int): String = "recall_interval_$minutes"
+
+/**
+ * 되새김 알림(사용자가 정함, 2026-12-17): 적어 둔 원칙·금지·행복한 순간·목표를 간격마다 하나씩 알림으로.
+ * 글귀 알림과 따로 켜고, 간격과 시간도 따로입니다. 잠금 화면에는 무엇을 되새길 차례인지만 보입니다.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecallSection(
+    settings: RecallSettings,
+    notificationsBlocked: Boolean,
+    canScheduleExactAlarms: Boolean,
+    onOpenExactAlarmSettings: () -> Unit,
+    onChanged: (RecallSettings) -> Unit,
+    onSendNow: () -> Unit
+) {
+    val context = LocalContext.current
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("되새김 알림", style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = "적어 둔 원칙·금지·행복한 순간·목표 가운데 하나를 정한 간격마다 알림으로 다시 보여 줍니다. " +
+                    "글귀 알림과 따로이고, 잠금 화면에는 \"원칙 하나를 되새길 때예요\"처럼 무엇인지만 보입니다. 누르면 그 기록으로 갑니다.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("되새김 알림 사용", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = settings.enabled,
+                    onCheckedChange = { onChanged(settings.copy(enabled = it)) },
+                    modifier = Modifier.testTag(recallSwitchTag)
+                )
+            }
+            if (settings.enabled && notificationsBlocked) {
+                Text(
+                    text = "알림 권한이 없어 알림이 오지 않습니다. 휴대폰 설정 > 앱 > 오늘의 글귀 > 알림에서 켜 주세요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (!settings.enabled) return@Column
+
+            Text("무엇을", style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                RecallKind.entries.forEach { kind ->
+                    FilterChip(
+                        selected = kind in settings.kinds,
+                        onClick = {
+                            val kinds = if (kind in settings.kinds) settings.kinds - kind else settings.kinds + kind
+                            onChanged(settings.copy(kinds = kinds))
+                        },
+                        label = { Text(kind.label) },
+                        modifier = Modifier.testTag(recallKindTag(kind))
+                    )
+                }
+            }
+            if (settings.kinds.isEmpty()) {
+                Text(
+                    text = "하나도 고르지 않으면 오지 않습니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Text("간격", style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                RecallSettings.INTERVAL_CHOICES.forEach { minutes ->
+                    FilterChip(
+                        selected = settings.effectiveIntervalMinutes == minutes,
+                        onClick = { onChanged(settings.copy(intervalMinutes = minutes)) },
+                        label = { Text(formatInterval(minutes)) },
+                        modifier = Modifier.testTag(recallIntervalTag(minutes))
+                    )
+                }
+            }
+            Text(
+                text = "${formatTime(settings.startHour, settings.startMinute)}부터 " +
+                    "${formatTime(settings.endHour, settings.endMinute)}까지 ${formatInterval(settings.effectiveIntervalMinutes)}마다 옵니다.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute -> onChanged(settings.copy(startHour = hour, startMinute = minute)) },
+                        settings.startHour,
+                        settings.startMinute,
+                        true
+                    ).show()
+                }) { Text("시작 ${formatTime(settings.startHour, settings.startMinute)}") }
+                OutlinedButton(onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute -> onChanged(settings.copy(endHour = hour, endMinute = minute)) },
+                        settings.endHour,
+                        settings.endMinute,
+                        true
+                    ).show()
+                }) { Text("끝 ${formatTime(settings.endHour, settings.endMinute)}") }
+            }
+            if (!canScheduleExactAlarms) {
+                Text(
+                    text = "정확한 알람 권한이 꺼져 있어 몇 분 늦게 올 수 있습니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onOpenExactAlarmSettings) { Text("알람 권한 켜기") }
+            }
+            OutlinedButton(
+                onClick = onSendNow,
+                enabled = settings.kinds.isNotEmpty(),
+                modifier = Modifier.testTag(recallSendNowTag)
+            ) { Text("지금 하나 받아 보기") }
+        }
+    }
 }
 
 @Composable

@@ -63,6 +63,7 @@ import com.codex.appgoodwords.data.StudyCardEntity
 import com.codex.appgoodwords.data.StudyCardExtraction
 import com.codex.appgoodwords.data.StudyCards
 import com.codex.appgoodwords.data.RecordRef
+import com.codex.appgoodwords.data.RecallSettings
 import com.codex.appgoodwords.data.ReminderSettings
 import com.codex.appgoodwords.data.ReportPeriod
 import com.codex.appgoodwords.data.RoutineDraft
@@ -1076,6 +1077,35 @@ class MainViewModel(
 
     fun consumeOpenTodoRequest() {
         _openTodoRequest.value = null
+    }
+
+    /** 되새김 알림에서 연 기록(1.43.0). 화면이 종류를 보고 원칙·금지 칸·행복한 순간·목표로 데려갑니다. */
+    private val _openRecallRequest = MutableStateFlow<Long?>(null)
+    val openRecallRequest: StateFlow<Long?> = _openRecallRequest.asStateFlow()
+
+    fun handleOpenRecallRequest(itemId: Long) {
+        _openRecallRequest.value = itemId
+    }
+
+    fun consumeOpenRecallRequest() {
+        _openRecallRequest.value = null
+    }
+
+    /** 되새김 알림 설정(이 기기에만, 1.43.0). 알람은 앱이 설정을 지켜보다 다시 겁니다([com.codex.appgoodwords.AppGoodWordsApplication]). */
+    val recallSettings: StateFlow<RecallSettings> = container.settingsStore.recallSettingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecallSettings())
+
+    fun updateRecallSettings(settings: RecallSettings) {
+        viewModelScope.launch { container.settingsStore.updateRecallSettings(settings) }
+    }
+
+    /** 설정의 "지금 하나 받아 보기". 보낼 것이 없거나 알림 권한이 없으면 그 까닭을 돌려줍니다. */
+    suspend fun sendRecallNow(): String? {
+        if (!com.codex.appgoodwords.work.AppNotifications.canPostNotifications(container.appContext)) {
+            return "알림 권한이 없어 보낼 수 없습니다."
+        }
+        val sent = com.codex.appgoodwords.work.RecallAlarmReceiver.showNext(container)
+        return if (sent) null else "고른 갈래에 적어 둔 것이 없습니다."
     }
 
     /**

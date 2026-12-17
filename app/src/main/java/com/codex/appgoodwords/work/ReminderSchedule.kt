@@ -25,12 +25,41 @@ object ReminderSchedule {
     fun nextReminderDelay(
         settings: ReminderSettings,
         now: LocalDateTime
+    ): Duration = nextWindowDelay(
+        intervalMinutes = settings.effectiveIntervalMinutes,
+        startHour = settings.preferredHour,
+        startMinute = settings.preferredMinute,
+        endHour = settings.repeatEndHour,
+        endMinute = settings.repeatEndMinute,
+        now = now
+    )
+
+    /** 되새김 알림([com.codex.appgoodwords.data.RecallSettings])의 다음 차례까지. 글귀 반복 노출과 같은 셈, 다른 간격·시간입니다. */
+    fun nextRecallDelay(
+        settings: com.codex.appgoodwords.data.RecallSettings,
+        now: LocalDateTime
+    ): Duration = nextWindowDelay(
+        intervalMinutes = settings.effectiveIntervalMinutes,
+        startHour = settings.startHour,
+        startMinute = settings.startMinute,
+        endHour = settings.endHour,
+        endMinute = settings.endMinute,
+        now = now
+    )
+
+    private fun nextWindowDelay(
+        intervalMinutes: Int,
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int,
+        now: LocalDateTime
     ): Duration {
-        val intervalMinutes = settings.effectiveIntervalMinutes.toLong()
+        val intervalMinutes = intervalMinutes.toLong()
 
         // 창이 자정을 넘으면 어제 시작한 창이 아직 열려 있을 수 있어 하루 전부터 본다.
         for (dayOffset in -1L..2L) {
-            val window = buildWindow(settings, now.toLocalDate().plusDays(dayOffset))
+            val window = buildWindow(startHour, startMinute, endHour, endMinute, now.toLocalDate().plusDays(dayOffset))
             var next = window.start
 
             if (!next.isAfter(now)) {
@@ -71,11 +100,14 @@ object ReminderSchedule {
     }
 
     private fun buildWindow(
-        settings: ReminderSettings,
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int,
         date: LocalDate
     ): ReminderWindow {
-        val start = date.atTime(settings.preferredHour, settings.preferredMinute)
-        var end = date.atTime(settings.repeatEndHour, settings.repeatEndMinute)
+        val start = date.atTime(startHour, startMinute)
+        var end = date.atTime(endHour, endMinute)
 
         // 종료가 시작보다 앞이면 자정을 넘는 창이다. 예: 22:00~06:00
         if (!end.isAfter(start)) {

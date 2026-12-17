@@ -72,6 +72,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- 되새김 알림(원칙·금지·행복한 순간·목표, 1.43.0)의 알람. 한마디 알람처럼 재부팅·업데이트·정확한 알람 권한 때 다시 겁니다. -->
+        <receiver
+            android:name=".work.RecallAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- 오늘의 한마디 알람. 재부팅·업데이트로 사라진 알람과, 정확한 알람 권한을 켰을 때 다시 겁니다. -->
         <receiver
             android:name=".work.DailyCoachAlarmReceiver"
