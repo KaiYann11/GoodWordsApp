@@ -433,6 +433,13 @@ fun SettingsScreen(
                                         onSettingsChanged(settings.copy(lockScreenVisible = it))
                                     }
                                 )
+                                if (!settings.lockScreenVisible) {
+                                    Text(
+                                        text = "휴대폰이 잠겨 있을 때 온 글귀·루틴·한마디 알림은 무엇이 왔는지만 보입니다.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 SettingSwitchRow(
                                     title = "알림 소리 사용",
                                     checked = settings.notificationSoundEnabled,
@@ -1161,7 +1168,7 @@ private fun RecallSection(
             Text("되새김 알림", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "적어 둔 원칙·금지·행복한 순간·목표 가운데 하나를 정한 간격마다 알림으로 다시 보여 줍니다. " +
-                    "글귀 알림과 따로이고, 잠금 화면에는 \"원칙 하나를 되새길 때예요\"처럼 무엇인지만 보입니다. 누르면 그 기록으로 갑니다.",
+                    "글귀 알림과 따로이고, 휴대폰이 잠겨 있을 때 온 알림은 \"원칙 하나를 되새길 때예요\"처럼 무엇인지만 말합니다. 누르면 그 기록으로 갑니다.",
                 style = MaterialTheme.typography.bodyMedium
             )
             Row(

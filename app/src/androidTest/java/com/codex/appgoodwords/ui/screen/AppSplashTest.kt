@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,8 +40,22 @@ class AppSplashTest {
         compose.mainClock.advanceTimeBy(600)
         assertFalse(introDone)
         compose.onNodeWithTag(appSplashTag).assertExists()
-        compose.mainClock.advanceTimeBy(2_000)
+        compose.mainClock.advanceTimeBy(2_400)
         assertTrue(introDone)
+        compose.onNodeWithTag(appSplashTag).assertDoesNotExist()
+    }
+
+    @Test fun aTapSkipsTheRestOfTheScene() {
+        // 약 2.5초 장면은 누르면 바로 끝납니다(사용자가 정함, 2026-12-17).
+        var introDone by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AppSplash(ready = true, introDone = introDone, onIntroDone = { introDone = true }) }
+        compose.mainClock.advanceTimeBy(700)
+        assertFalse(introDone)
+        compose.onNodeWithTag(appSplashTag).performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("a tap ends the scene", introDone)
+        compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithTag(appSplashTag).assertDoesNotExist()
     }
 

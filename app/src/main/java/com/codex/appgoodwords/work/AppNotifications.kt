@@ -270,6 +270,7 @@ object AppNotifications {
                 if (lockScreenVisible) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
             )
             .setPublicVersion(publicVersion)
+            .concealed(!lockScreenVisible && lockScreenShowing(context), "오늘의 한마디", "새 한마디가 도착했습니다")
             .build()
 
         NotificationManagerCompat.from(context).notify(coachNotificationId, notification)
@@ -325,6 +326,7 @@ object AppNotifications {
                 if (lockScreenVisible) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
             )
             .setPublicVersion(publicVersion)
+            .concealed(!lockScreenVisible && lockScreenShowing(context), "오늘의 한마디", "코치가 답했습니다")
             .build()
 
         NotificationManagerCompat.from(context).notify(coachNotificationId, notification)
@@ -535,6 +537,7 @@ object AppNotifications {
             )
             .setAutoCancel(true)
             .setSilent(!settings.notificationSoundEnabled)
+            .concealed(!settings.lockScreenVisible && lockScreenShowing(context), "오늘의 글귀", "새 글귀가 왔어요")
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -608,6 +611,7 @@ object AppNotifications {
             )
             .setAutoCancel(true)
             .setSilent(!settings.notificationSoundEnabled)
+            .concealed(!settings.lockScreenVisible && lockScreenShowing(context), "루틴", "해 볼 루틴이 있어요")
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -762,9 +766,28 @@ object AppNotifications {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setSilent(!soundEnabled)
+            .concealed(lockScreenShowing(context), "되새김", message.publicText)
             .build()
         NotificationManagerCompat.from(context).notify(RECALL_TAG, recallNotificationId, notification)
     }
+
+    /**
+     * 잠금 화면이 떠 있는지(PIN이든 밀어서 열기든). 알림을 올리는 때에 잠겨 있으면 글을 싣지 않은 알림으로 올립니다.
+     *
+     * 휴대폰 기본 설정("잠금 화면에 민감한 내용 표시" 켜짐)은 앱이 붙인 VISIBILITY_PRIVATE와 publicVersion을 이깁니다 — 1.43.0
+     * 에뮬레이터에서 PIN 잠금 화면에 되새김 알림 글이 그대로 보였고, 채널의 잠금 화면 표시도 앱이 정한 값은 쓰이지 않았습니다.
+     * 그래서 숨겨야 할 때는 처음부터 글 없이 올립니다. 잠긴 채 온 알림은 풀어도 그대로이고, 누르면 그 글로 갑니다
+     * (사용자가 정함, 2026-12-17 — 되새김은 늘, 글귀·루틴·한마디는 "잠금화면 알림 내용 공개"를 껐을 때).
+     */
+    internal fun lockScreenShowing(context: Context): Boolean =
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /** [conceal]이면 제목·글을 무엇이 왔는지만 말하는 것으로 바꾸고 펼친 글을 뺍니다. 빌더의 맨 끝에서 부릅니다. */
+    private fun NotificationCompat.Builder.concealed(conceal: Boolean, title: String, text: String): NotificationCompat.Builder =
+        if (!conceal) this else setContentTitle(title)
+            .setContentText(text)
+            .setStyle(null)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
     private fun contentChannelFor(settings: ReminderSettings): String {
         return if (settings.notificationSoundEnabled) contentChannelId else contentSilentChannelId

@@ -2,6 +2,6 @@
 <resources>
     <!-- 런처 아이콘 바탕: 따뜻한 크림(1.42.1, 빨간 해 — 사용자가 고름, 2026-12-16). -->
     <color name="launcher_background">#FFF3E2</color>
-    <!-- 시작 화면 바탕: 청록 그대로(사용자가 고름, 2026-12-16). AppSplash의 SplashTeal과 같은 색. -->
-    <color name="splash_background">#123F46</color>
+    <!-- 휴대폰 시작 화면 바탕: 새벽 하늘(1.43.0, 사용자가 정함 2026-12-17). AppSplash의 첫 하늘 위쪽 색·막의 색과 같아야 이어집니다. -->
+    <color name="splash_background">#2A2D5E</color>
 </resources>
