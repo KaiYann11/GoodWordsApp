@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import com.codex.appgoodwords.ui.theme.LocalBrand
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -65,18 +66,12 @@ fun animationsEnabled(): Boolean {
 fun Modifier.softShadow(color: Color, shape: Shape, elevation: Dp = 14.dp): Modifier =
     this.shadow(elevation = elevation, shape = shape, clip = false, ambientColor = color, spotColor = color)
 
-/** 글귀 카드에 깔리는 빛의 빛깔. 글자를 가리지 않게 옅게, 위쪽에 모입니다. */
-val auroraColors: List<Color> = listOf(
-    Color(0xFF3B5BFF).copy(alpha = 0.22f),
-    Color(0xFF8B5CF6).copy(alpha = 0.18f),
-    Color(0xFF0EA5E9).copy(alpha = 0.16f)
-)
 
 /**
- * 천천히 흐르는 빛. 큰 빛 세 덩이가 [cycleMillis]에 한 바퀴씩 카드 위쪽을 떠다닙니다. [base]를 먼저 칠하고 그 위에 그립니다.
+ * 천천히 흐르는 빛. 빛깔은 테마의 얼굴색([LocalBrand]) — 글자를 가리지 않게 옅게, 위쪽에 모입니다. 큰 빛 세 덩이가 [cycleMillis]에 한 바퀴씩 카드 위쪽을 떠다닙니다. [base]를 먼저 칠하고 그 위에 그립니다.
  */
 @Composable
-fun Modifier.aurora(base: Brush, colors: List<Color> = auroraColors, cycleMillis: Int = 18_000): Modifier {
+fun Modifier.aurora(base: Brush, colors: List<Color> = LocalBrand.current.aurora, cycleMillis: Int = 18_000): Modifier {
     val phase: State<Float>? = if (animationsEnabled()) {
         rememberInfiniteTransition(label = "aurora").animateFloat(
             initialValue = 0f,

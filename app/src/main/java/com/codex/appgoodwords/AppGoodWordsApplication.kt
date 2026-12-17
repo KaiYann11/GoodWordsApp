@@ -4,6 +4,7 @@ import android.app.Application
 import com.codex.appgoodwords.data.AppContainer
 import com.codex.appgoodwords.ui.theme.AppThemeState
 import com.codex.appgoodwords.ui.theme.ThemeMode
+import com.codex.appgoodwords.ui.theme.ThemePalette
 import com.codex.appgoodwords.widget.WidgetRefresher
 import com.codex.appgoodwords.work.AppNotifications
 import kotlinx.coroutines.CoroutineScope
@@ -42,15 +43,21 @@ class AppGoodWordsApplication : Application() {
         super.onCreate()
         AppNotifications.createNotificationChannels(this)
 
-        // 고른 밝기를 첫 화면보다 먼저 읽어 둡니다(사용자가 정함, 2026-12-09). 나중에 읽으면 어둡게 고른 사람에게 첫 화면이
-        // 한 번 밝게 번쩍입니다. 설정 파일 하나를 읽는 일이라 짧습니다.
-        AppThemeState.mode.value = runBlocking {
-            ThemeMode.fromCode(container.settingsStore.themeModeFlow.first())
+        // 고른 밝기와 색을 첫 화면보다 먼저 읽어 둡니다(사용자가 정함, 2026-12-09·12-17). 나중에 읽으면 어둡게 고른 사람에게
+        // 첫 화면이 한 번 밝게 번쩍이고, 해를 고른 사람에게는 파랗게 번쩍입니다. 설정 파일 하나를 읽는 일이라 짧습니다.
+        runBlocking {
+            AppThemeState.mode.value = ThemeMode.fromCode(container.settingsStore.themeModeFlow.first())
+            AppThemeState.palette.value = ThemePalette.fromCode(container.settingsStore.themePaletteFlow.first())
         }
         applicationScope.launch {
             container.settingsStore.themeModeFlow
                 .map(ThemeMode::fromCode)
                 .collectLatest { AppThemeState.mode.value = it }
+        }
+        applicationScope.launch {
+            container.settingsStore.themePaletteFlow
+                .map(ThemePalette::fromCode)
+                .collectLatest { AppThemeState.palette.value = it }
         }
 
         applicationScope.launch {

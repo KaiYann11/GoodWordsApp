@@ -1,5 +1,6 @@
 package com.codex.appgoodwords.ui.screen
 
+import com.codex.appgoodwords.ui.theme.LocalBrand
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,7 +86,6 @@ import com.codex.appgoodwords.data.StatsSummary
 import com.codex.appgoodwords.data.StudyCardEntity
 import com.codex.appgoodwords.data.StudyCards
 import com.codex.appgoodwords.data.YearReview
-import com.codex.appgoodwords.ui.theme.Indigo
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -287,8 +287,8 @@ fun HomeScreen(
         }
     }
 
-    // 홈 카드 아래에 스미는 옅은 남색 그림자와 그 모서리(카드와 같은 큰 모서리).
-    val cardGlow = Indigo.copy(alpha = 0.55f)
+    // 홈 카드 아래에 스미는 옅은 그림자(테마의 얼굴색 — 기본은 남색)와 그 모서리(카드와 같은 큰 모서리).
+    val cardGlow = LocalBrand.current.glow.copy(alpha = 0.55f)
     val cardShape = MaterialTheme.shapes.large
 
     LazyColumn(

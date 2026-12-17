@@ -90,3 +90,51 @@ val RoseNight = Color(0xFFFF6E75)
 val RoseSoftNight = Color(0xFF47232A)
 val VioletSoftNight = Color(0xFF2F2552)
 val SkySoftNight = Color(0xFF103448)
+
+/**
+ * 해 테마의 색(사용자가 정함, 2026-12-17). 런처 아이콘 — 크림 바탕(`#FFF3E2`)에 웃는 빨간 해(`#E8483A`) — 에서 왔습니다.
+ *
+ * 짜임은 기본 테마와 같습니다 — 바탕보다 카드가 한 단 밝고, 누를 수 있는 것에만 빨강을 씁니다. 다만:
+ * - 단추의 빨강은 아이콘보다 한 단 짙게 둡니다. 아이콘 빨강에 흰 글자는 대비가 3.9라 작은 글자가 흐립니다(이 색은 5.0).
+ *   빛·테두리처럼 글자가 얹히지 않는 곳에는 아이콘 빨강 그대로([SunIconRed])를 씁니다.
+ * - 글자와 회색도 따뜻하게(갈색 쪽으로) 섞습니다. 크림 바탕에 푸른 회색 글자는 떠 보입니다.
+ * - 지우기 색은 빨강과 헷갈리지 않게 자주 쪽 붉은색으로 옮깁니다.
+ */
+val SunRed = Color(0xFFC8402C)
+val SunRedDeep = Color(0xFF7E2416)
+val SunSoft = Color(0xFFFFE4DA)
+val SunIconRed = Color(0xFFE8483A)
+
+val SunInk = Color(0xFF2A1F1A)
+val SunInkMuted = Color(0xFF7D6B60)
+val SunInkFaint = Color(0xFFAE9C90)
+
+val SunCanvas = Color(0xFFFFF8F0)
+val SunSurface = Color(0xFFFFFDF9)
+val SunSurfaceSunken = Color(0xFFF8EDE2)
+val SunHairline = Color(0xFFF0E1D2)
+
+val SunError = Color(0xFFB0234F)
+val SunErrorSoft = Color(0xFFFCE4EC)
+
+/** 해 테마의 어두운 화면 — 해가 진 뒤의 따뜻한 밤색. 빨강은 어두운 바탕에서 읽히도록 주홍 쪽으로 밝힙니다. */
+val SunRedNight = Color(0xFFFF8F70)
+val SunRedNightDeep = Color(0xFFFFDBD0)
+val SunSoftNight = Color(0xFF4D2419)
+
+val SunInkNight = Color(0xFFF3E9E2)
+val SunInkMutedNight = Color(0xFFBFAEA3)
+val SunInkFaintNight = Color(0xFF85756B)
+
+val SunCanvasNight = Color(0xFF17110E)
+val SunSurfaceNight = Color(0xFF211915)
+val SunSurfaceSunkenNight = Color(0xFF2C221D)
+val SunHairlineNight = Color(0xFF3A2E27)
+
+val SunErrorNight = Color(0xFFFF7AA2)
+val SunErrorSoftNight = Color(0xFF4A1F2E)
+
+/** 해 테마의 일기 걸음 색. 글귀 걸음이 해의 빨강이 되어, 장미색 일기와 헷갈리지 않게 분홍으로 옮깁니다(기분 색과 같은 분홍). */
+val Pink = Color(0xFFEC4899)
+val PinkSoft = Color(0xFFFCE7F3)
+val PinkSoftNight = Color(0xFF4A1F36)

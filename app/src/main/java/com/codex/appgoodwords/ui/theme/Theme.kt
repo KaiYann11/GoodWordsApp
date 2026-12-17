@@ -96,6 +96,119 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = SurfaceSunkenNight
 )
 
+/** 해 테마의 밝은 화면. 기본 테마와 같은 자리에 같은 구실의 색을 둡니다([SunRed] 참고). */
+private val SunLightColors = lightColorScheme(
+    primary = SunRed,
+    onPrimary = SunSurface,
+    primaryContainer = SunSoft,
+    onPrimaryContainer = SunRedDeep,
+    secondary = Mint,
+    onSecondary = SunSurface,
+    secondaryContainer = MintSoft,
+    onSecondaryContainer = SunInk,
+    tertiary = Amber,
+    onTertiary = SunSurface,
+    tertiaryContainer = AmberSoft,
+    onTertiaryContainer = SunInk,
+    error = SunError,
+    onError = SunSurface,
+    errorContainer = SunErrorSoft,
+    onErrorContainer = SunInk,
+    background = SunCanvas,
+    onBackground = SunInk,
+    surface = SunSurface,
+    onSurface = SunInk,
+    surfaceVariant = SunSurfaceSunken,
+    onSurfaceVariant = SunInkMuted,
+    outline = SunInkFaint,
+    outlineVariant = SunHairline,
+    surfaceTint = Color.Transparent,
+    inverseSurface = SunInk,
+    inverseOnSurface = SunCanvas,
+    inversePrimary = SunRedNight,
+    surfaceDim = SunSurfaceSunken,
+    surfaceBright = SunSurface,
+    surfaceContainerLowest = SunSurface,
+    surfaceContainerLow = SunSurface,
+    surfaceContainer = SunCanvas,
+    surfaceContainerHigh = SunSurfaceSunken,
+    surfaceContainerHighest = SunSurfaceSunken
+)
+
+/** 해 테마의 어두운 화면. */
+private val SunDarkColors = darkColorScheme(
+    primary = SunRedNight,
+    onPrimary = SunCanvasNight,
+    primaryContainer = SunSoftNight,
+    onPrimaryContainer = SunRedNightDeep,
+    secondary = Mint,
+    onSecondary = SunCanvasNight,
+    secondaryContainer = MintSoftNight,
+    onSecondaryContainer = SunInkNight,
+    tertiary = Amber,
+    onTertiary = SunCanvasNight,
+    tertiaryContainer = AmberSoftNight,
+    onTertiaryContainer = SunInkNight,
+    error = SunErrorNight,
+    onError = SunCanvasNight,
+    errorContainer = SunErrorSoftNight,
+    onErrorContainer = SunInkNight,
+    background = SunCanvasNight,
+    onBackground = SunInkNight,
+    surface = SunSurfaceNight,
+    onSurface = SunInkNight,
+    surfaceVariant = SunSurfaceSunkenNight,
+    onSurfaceVariant = SunInkMutedNight,
+    outline = SunInkFaintNight,
+    outlineVariant = SunHairlineNight,
+    surfaceTint = Color.Transparent,
+    inverseSurface = SunInkNight,
+    inverseOnSurface = SunCanvasNight,
+    inversePrimary = SunRed,
+    scrim = Color.Black,
+    surfaceDim = SunCanvasNight,
+    surfaceBright = SunSurfaceSunkenNight,
+    surfaceContainerLowest = SunCanvasNight,
+    surfaceContainerLow = SunSurfaceNight,
+    surfaceContainer = SunSurfaceNight,
+    surfaceContainerHigh = SunSurfaceSunkenNight,
+    surfaceContainerHighest = SunSurfaceSunkenNight
+)
+
+/**
+ * 테마의 얼굴색 — 카드의 은은한 빛, 코치 카드의 테두리, 어제와 견줌 띠처럼 테마 이름(`primary`…)에 없는 꾸밈에 씁니다.
+ * [glow]는 글자가 얹히지 않는 곳에만 씁니다. 기본 테마는 예전 그대로(파랑, 어두운 화면에서도 같은 파랑)입니다.
+ */
+data class Brand(val glow: Color, val soft: Color, val aurora: List<Color>, val palette: ThemePalette = ThemePalette.BLUE)
+
+/** 기본 테마의 글귀 카드 빛 — 파랑·보라·하늘. */
+private val BlueAurora: List<Color> = listOf(
+    Indigo.copy(alpha = 0.22f),
+    Violet.copy(alpha = 0.18f),
+    Sky.copy(alpha = 0.16f)
+)
+
+/** 해 테마의 글귀 카드 빛 — 아이콘의 빨강·볼의 분홍·햇빛 주황. */
+private val SunAurora: List<Color> = listOf(
+    SunIconRed.copy(alpha = 0.20f),
+    Color(0xFFFF8E8E).copy(alpha = 0.18f),
+    Amber.copy(alpha = 0.18f)
+)
+
+val LocalBrand = staticCompositionLocalOf { Brand(Indigo, IndigoSoft, BlueAurora) }
+
+/** 고른 색과 밝기의 얼굴색. */
+fun brandOf(palette: ThemePalette, dark: Boolean): Brand = when (palette) {
+    ThemePalette.BLUE -> Brand(Indigo, if (dark) IndigoSoftNight else IndigoSoft, BlueAurora)
+    ThemePalette.SUN -> Brand(SunIconRed, if (dark) SunSoftNight else SunSoft, SunAurora, ThemePalette.SUN)
+}
+
+/** 고른 색과 밝기의 색 묶음. */
+internal fun colorSchemeOf(palette: ThemePalette, dark: Boolean) = when (palette) {
+    ThemePalette.BLUE -> if (dark) DarkColors else LightColors
+    ThemePalette.SUN -> if (dark) SunDarkColors else SunLightColors
+}
+
 /** 지금 어두운 화면으로 그리는지. 테마 이름에 없는 색(걸음마다의 옅은 바탕)을 고를 때 봅니다. */
 val LocalDarkTheme = staticCompositionLocalOf { false }
 
@@ -119,14 +232,18 @@ private val AppShapes = Shapes(
 )
 
 /**
- * 앱의 테마. [mode]를 주지 않으면 설정에서 고른 밝기([AppThemeState])를 따릅니다 — 시험은 값을 정해 줄 수 있습니다.
+ * 앱의 테마. [mode]·[palette]를 주지 않으면 설정에서 고른 밝기와 색([AppThemeState])을 따릅니다 — 시험은 값을 정해 줄 수
+ * 있습니다.
  */
 @Composable
 fun AppGoodWordsTheme(
     mode: ThemeMode? = null,
+    palette: ThemePalette? = null,
     content: @Composable () -> Unit
 ) {
     val chosen by AppThemeState.mode.collectAsState()
+    val chosenPalette by AppThemeState.palette.collectAsState()
+    val colors = palette ?: chosenPalette
     val systemDark = isSystemInDarkTheme()
     val dark = when (mode ?: chosen) {
         ThemeMode.SYSTEM -> systemDark
@@ -145,9 +262,9 @@ fun AppGoodWordsTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalBrand provides brandOf(colors, dark)) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
+            colorScheme = colorSchemeOf(colors, dark),
             typography = AppTypography,
             shapes = AppShapes,
             content = content

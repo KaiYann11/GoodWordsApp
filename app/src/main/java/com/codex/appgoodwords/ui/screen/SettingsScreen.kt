@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -89,6 +90,7 @@ import com.codex.appgoodwords.data.ServerSyncSettings
 import com.codex.appgoodwords.data.SyncBackup
 import com.codex.appgoodwords.data.SyncStatus
 import com.codex.appgoodwords.ui.theme.ThemeMode
+import com.codex.appgoodwords.ui.theme.ThemePalette
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -161,12 +163,15 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     SYNC("서버·동기화", Icons.Outlined.Sync),
     DATA("데이터·보관함", Icons.Outlined.Storage),
     LOCK("잠금", Icons.Outlined.Lock),
-    /** 밝게·어둡게(사용자가 정함, 2026-12-09). */
+    /** 밝게·어둡게(사용자가 정함, 2026-12-09)와 색(기본 파랑·해, 2026-12-17). */
     DISPLAY("화면", Icons.Outlined.DarkMode)
 }
 
 /** 화면 밝기 칩. 시험이 짚습니다. */
 internal fun themeModeChipTag(mode: ThemeMode): String = "theme_mode_" + mode.name.lowercase()
+
+/** 화면 색 칩. 시험이 짚습니다. */
+internal fun themePaletteChipTag(palette: ThemePalette): String = "theme_palette_" + palette.name.lowercase()
 
 /** 목록의 갈래 줄과, 설정 화면 전체 목록(굴려서 찾을 때 짚습니다 — 안에 가로로 굴리는 칩 줄이 여럿 있습니다). */
 internal fun settingsSectionTag(section: SettingsSection): String = "settings_section_" + section.name.lowercase()
@@ -213,6 +218,9 @@ fun SettingsScreen(
     /** 화면 밝기. 이 기기에만 둡니다. */
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChanged: (ThemeMode) -> Unit = {},
+    /** 화면의 색. 밝기처럼 이 기기에만 둡니다. */
+    themePalette: ThemePalette = ThemePalette.BLUE,
+    onThemePaletteChanged: (ThemePalette) -> Unit = {},
     aiFeedbackSettings: AiFeedbackSettings = AiFeedbackSettings(),
     onAiFeedbackSettingsChanged: (AiFeedbackSettings) -> Unit = {},
     /** 공급자마다 받아 둔 모델 목록. 모델 칸의 계열과 "다른 모델…"이 여기서 나옵니다. */
@@ -380,7 +388,8 @@ fun SettingsScreen(
                         SettingsSection.SYNC -> syncSummary(serverSyncSettings)
                         SettingsSection.DATA -> "백업·가져오기 · 카테고리 ${categories.size}개 · 노출 이력"
                         SettingsSection.LOCK -> lockSummary(appLockEnabled, diaryLockEnabled)
-                        SettingsSection.DISPLAY -> themeMode.label
+                        SettingsSection.DISPLAY ->
+                            if (themePalette == ThemePalette.BLUE) themeMode.label else "${themeMode.label} · ${themePalette.label}"
                     },
                     // 켜 두었는데 돌지 않는 것은 목록에서부터 보여야 합니다. 들어가 봐야 아는 실패는 없는 것과 같습니다.
                     warning = when (entry) {
@@ -1001,6 +1010,9 @@ fun SettingsScreen(
                 SettingsSection.DISPLAY -> {
                     item {
                         ThemeModeSection(mode = themeMode, onChanged = onThemeModeChanged)
+                    }
+                    item {
+                        ThemePaletteSection(palette = themePalette, onChanged = onThemePaletteChanged)
                     }
                 }
             }
@@ -1981,6 +1993,58 @@ private fun ThemeModeSection(mode: ThemeMode, onChanged: (ThemeMode) -> Unit) {
             )
         }
     }
+}
+
+/**
+ * 화면의 색(사용자가 정함, 2026-12-17 — "지금 아이콘과 조화되는 색감, 톤의 테마 하나 추가"). 밝기와 따로 고릅니다 —
+ * 해도 밝게·어둡게 둘 다 됩니다. 누르면 곧바로 바뀝니다.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePaletteSection(palette: ThemePalette, onChanged: (ThemePalette) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("색", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemePalette.entries.forEach { option ->
+                    FilterChip(
+                        selected = palette == option,
+                        onClick = { if (palette != option) onChanged(option) },
+                        label = { Text(option.label) },
+                        leadingIcon = { PaletteDot(option) },
+                        modifier = Modifier.testTag(themePaletteChipTag(option))
+                    )
+                }
+            }
+            Text(
+                text = when (palette) {
+                    ThemePalette.BLUE -> "짙은 파랑을 단추와 강조에 씁니다. 처음 색입니다."
+                    ThemePalette.SUN -> "앱 아이콘처럼 크림색 바탕에 해의 빨강을 씁니다. 어둡게 고르면 해 진 뒤의 따뜻한 밤색이 됩니다."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 칩 앞의 작은 동그라미 — 그 색의 바탕에 단추 색을 얹어, 누르기 전에 어떤 색인지 보입니다. */
+@Composable
+private fun PaletteDot(palette: ThemePalette) {
+    val (ring, fill) = when (palette) {
+        ThemePalette.BLUE -> com.codex.appgoodwords.ui.theme.IndigoSoft to com.codex.appgoodwords.ui.theme.Indigo
+        ThemePalette.SUN -> com.codex.appgoodwords.ui.theme.SunSoft to com.codex.appgoodwords.ui.theme.SunIconRed
+    }
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .background(ring, CircleShape)
+            .padding(4.dp)
+            .background(fill, CircleShape)
+    )
 }
 
 /**
